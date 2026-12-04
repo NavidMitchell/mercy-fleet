@@ -1,0 +1,323 @@
+{
+  "type": "object",
+  "name": "Vehicle",
+  "namespace": "mercy-fleet",
+  "decorators": [
+    {
+      "type": "Entity",
+      "multiTenancyType": 0,
+      "entityType": 0
+    }
+  ],
+  "properties": [
+    {
+      "name": "id",
+      "decorators": [
+        {
+          "type": "Id"
+        }
+      ],
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "unit",
+      "decorators": [
+        {
+          "type": "NotNull"
+        }
+      ],
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "chassis",
+      "decorators": [
+        {
+          "type": "Text"
+        }
+      ],
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "engine",
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "body",
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "parts",
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "cls",
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "year",
+      "type": {
+        "type": "int"
+      }
+    },
+    {
+      "name": "miles",
+      "type": {
+        "type": "int"
+      }
+    },
+    {
+      "name": "vin",
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "loc",
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "status",
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "lastService",
+      "type": {
+        "type": "date"
+      }
+    },
+    {
+      "name": "nextService",
+      "type": {
+        "type": "date"
+      }
+    },
+    {
+      "name": "lastDays",
+      "type": {
+        "type": "int"
+      }
+    },
+    {
+      "name": "driver",
+      "decorators": [
+        {
+          "type": "Text"
+        }
+      ],
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "slack",
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "airFilterDue",
+      "type": {
+        "type": "date"
+      }
+    },
+    {
+      "name": "cabinFilterDue",
+      "type": {
+        "type": "date"
+      }
+    },
+    {
+      "name": "hist",
+      "type": {
+        "type": "array",
+        "contains": {
+          "type": "object",
+          "name": "ServiceVisit",
+          "namespace": "mercy-fleet",
+          "properties": [
+            {
+              "name": "date",
+              "type": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "miles",
+              "type": {
+                "type": "int"
+              }
+            },
+            {
+              "name": "tech",
+              "type": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "items",
+              "type": {
+                "type": "array",
+                "contains": {
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "name": "decal",
+              "type": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "note",
+              "type": {
+                "type": "string"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "invoices",
+      "type": {
+        "type": "array",
+        "contains": {
+          "type": "object",
+          "name": "VehicleInvoice",
+          "namespace": "mercy-fleet",
+          "properties": [
+            {
+              "name": "id",
+              "type": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "date",
+              "type": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "desc",
+              "type": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "amount",
+              "type": {
+                "type": "int"
+              }
+            },
+            {
+              "name": "status",
+              "type": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "batch",
+              "type": {
+                "type": "string"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "inspections",
+      "type": {
+        "type": "array",
+        "contains": {
+          "type": "object",
+          "name": "Inspection",
+          "namespace": "mercy-fleet",
+          "properties": [
+            {
+              "name": "date",
+              "type": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "type",
+              "type": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "result",
+              "type": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "brakes",
+              "type": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "tires",
+              "type": {
+                "type": "string"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "notes",
+      "type": {
+        "type": "array",
+        "contains": {
+          "type": "object",
+          "name": "VehicleNote",
+          "namespace": "mercy-fleet",
+          "properties": [
+            {
+              "name": "text",
+              "type": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "who",
+              "type": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "when",
+              "type": {
+                "type": "string"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

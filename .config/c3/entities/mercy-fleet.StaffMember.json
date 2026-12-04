@@ -1,0 +1,65 @@
+{
+  "type": "object",
+  "name": "StaffMember",
+  "namespace": "mercy-fleet",
+  "decorators": [
+    {
+      "type": "Entity",
+      "multiTenancyType": 0,
+      "entityType": 0
+    }
+  ],
+  "properties": [
+    {
+      "name": "id",
+      "decorators": [
+        {
+          "type": "Id"
+        }
+      ],
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "name",
+      "decorators": [
+        {
+          "type": "NotNull"
+        }
+      ],
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "email",
+      "decorators": [
+        {
+          "type": "NotNull"
+        }
+      ],
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "role",
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "org",
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "active",
+      "type": {
+        "type": "boolean"
+      }
+    }
+  ]
+}
