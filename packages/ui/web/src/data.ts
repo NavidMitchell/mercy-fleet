@@ -1,5 +1,6 @@
 import { Pageable } from '@kinotic-ai/core'
 import {
+    CONTRACT_ID,
     BulletinRepository,
     DisposalRecordRepository,
     FleetNoteRepository,
@@ -18,7 +19,6 @@ import {
     type ServiceContract,
     type ServiceRecord,
     type ServiceRequest,
-    type StaffMember,
     type Vehicle
 } from '@mercy-fleet/domain'
 
@@ -38,8 +38,7 @@ const repos = {
     vehicles: new VehicleRepository()
 }
 
-/** The one contract the portal serves. */
-export const CONTRACT_ID = 'mercy-regional-ems'
+export { CONTRACT_ID }
 
 const DAY = 86_400_000
 const toDate = (iso?: string | null) => (iso ? new Date(iso) : null)
@@ -47,15 +46,19 @@ const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDat
 const daysBetween = (from: Date, to: Date) => Math.round((startOfDay(to).getTime() - startOfDay(from).getTime()) / DAY)
 const addDays = (d: Date, n: number) => new Date(d.getTime() + n * DAY)
 
-/** Every row of an entity, a page at a time. */
+/**
+ * Every row of an entity, a page at a time. The server may answer with fewer rows than asked for,
+ * so a short page does not mean the last one: only the total, or an empty page, ends the reading.
+ */
 async function all<T>(repo: { findAll(p: Pageable): Promise<{ content?: T[] | null, totalElements?: number | null }> }): Promise<T[]> {
     const rows: T[] = []
-    for (let page = 0; ; page++) {
+    for (let page = 0; page < 1000; page++) {
         const result = await repo.findAll(Pageable.create(page, 500))
         const content = result.content ?? []
         rows.push(...content)
-        if (content.length < 500 || (result.totalElements != null && rows.length >= result.totalElements)) return rows
+        if (content.length === 0 || (result.totalElements != null && rows.length >= result.totalElements)) break
     }
+    return rows
 }
 
 const groupBy = <T>(rows: T[], key: (row: T) => string) => {
@@ -111,7 +114,7 @@ function toReference(contract: ServiceContract, stations: any[], parts: any[], b
  * notes and open requests attached, and its status and due dates worked out from them.
  */
 function toPortalVehicle(v: Vehicle, ref: ReferenceData, records: ServiceRecord[], invoices: Invoice[], inspections: any[], notes: FleetNote[], requests: ServiceRequest[]) {
-    const stationName = ref.locations.find(l => l.id === v.stationId)?.name ?? v.stationId
+    const stationName = (id: string) => ref.locations.find(l => l.id === id)?.name ?? id
     const hist = [...records].sort((a, b) => b.servicedAt.localeCompare(a.servicedAt)).map(h => ({
         id: h.id, date: toDate(h.servicedAt)!, miles: h.miles, tech: h.technician, items: h.items ?? [],
         air: !!h.airFilterChanged, cabin: !!h.cabinFilterChanged,
@@ -141,13 +144,16 @@ function toPortalVehicle(v: Vehicle, ref: ReferenceData, records: ServiceRecord[
         parts: v.partsSpecId,
         status,
         lastDays,
+        neverServiced: !lastService,
+        /** Days past the service interval, or null when the unit was never serviced. */
+        overdueDays: lastService ? lastDays - ref.rfp.intervals.service : null,
         lastService,
         nextService,
         airFilterDue: addDays(lastAir ?? lastService ?? ref.today, ref.rfp.intervals.air),
         cabinFilterDue: hasCabin ? addDays(lastCabin ?? lastService ?? ref.today, ref.rfp.intervals.cabin) : null,
         hist,
         invoices: [...invoices].sort((a, b) => b.issuedAt.localeCompare(a.issuedAt)).map(i => ({
-            id: i.invoiceNumber, rowId: i.id, date: toDate(i.issuedAt), desc: i.description, amount: i.amount, status: i.status, batch: `${stationName} batch`
+            id: i.invoiceNumber, rowId: i.id, date: toDate(i.issuedAt), desc: i.description, amount: i.amount, status: i.status, batch: `${stationName(i.stationId || v.stationId)} batch`
         })),
         inspections: [...inspections].sort((a, b) => b.inspectedAt.localeCompare(a.inspectedAt)).map(i => ({
             date: toDate(i.inspectedAt), type: i.inspectionType, result: i.result, brakes: i.brakes, tires: i.tires
@@ -181,44 +187,3 @@ export async function loadPortal() {
 }
 
 export const staffId = (email: string) => email.trim().toLowerCase()
-
-/** Saves a staff member; when the email changed, the row under the old email is removed. */
-export async function saveStaff(user: StaffMember, previousId?: string): Promise<StaffMember> {
-    const saved = await repos.staff.save({ ...user, id: staffId(user.email) })
-    if (previousId && previousId !== saved.id) await repos.staff.deleteById(previousId)
-    return saved
-}
-
-/** Saves the fields of a vehicle that changed. */
-export async function updateVehicle(id: string, changes: Partial<Vehicle>): Promise<void> {
-    await repos.vehicles.update({ id, ...changes } as Vehicle)
-}
-
-export async function addNote(vehicleId: string, message: string, author: string): Promise<void> {
-    await repos.notes.save({ id: null, vehicleId, message, author, createdAt: new Date().toISOString() })
-}
-
-export async function requestService(vehicleId: string, reason: string, requestedBy: string): Promise<void> {
-    await repos.requests.save({ id: null, vehicleId, reason, requestedBy, requestedAt: new Date().toISOString(), status: 'Open' })
-}
-
-/**
- * Logs a completed visit: the service record, its invoice, the new odometer reading, and the
- * vehicle's open requests marked completed.
- */
-export async function logService(v: PortalVehicle, ref: ReferenceData, visit: { miles: number, technician: string, items: string[], airFilterChanged: boolean, cabinFilterChanged: boolean, techNote: string }) {
-    const now = new Date().toISOString()
-    const record = await repos.records.save({ id: null, vehicleId: v.id, servicedAt: now, ...visit })
-    const rate = ref.parts[v.partsSpecId]?.rate ?? 0
-    await repos.invoices.save({
-        id: null,
-        invoiceNumber: `INV-${new Date().getFullYear()}-${Date.now().toString(36).slice(-5).toUpperCase()}`,
-        vehicleId: v.id, stationId: v.stationId, serviceRecordId: record.id ?? '', issuedAt: now,
-        description: visit.airFilterChanged ? 'Monthly service + engine air filter' : 'Monthly mobile service',
-        amount: rate + (visit.airFilterChanged ? ref.rfp.airFilterCharge : 0),
-        status: 'Submitted'
-    })
-    await repos.vehicles.update({ id: v.id, miles: Math.max(v.miles, visit.miles) } as Vehicle)
-    // Only stored fields go back: the mapping rejects fields it does not know
-    for (const q of v.openRequests) await repos.requests.update({ id: q.id, status: 'Completed' } as ServiceRequest)
-}

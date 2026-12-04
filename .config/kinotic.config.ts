@@ -11,6 +11,8 @@ const config: KinoticProjectConfig = {
       mirrorFolderStructure: true
     }
   ],
+  servicesPaths: ["packages/microservices/fleet-ops/src/services"],
+  generatedPath: "packages/microservices/fleet-ops/src/generated",
   fileExtensionForImports: ".js",
   validate: false
 }

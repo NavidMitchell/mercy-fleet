@@ -1,6 +1,8 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Kinotic, SessionEndType } from "@kinotic-ai/core";
+// Registers <kinotic-use>, the "Ask Kinotic" button and its chat drawer (User Specific Experience)
+import "@kinotic-ai/app-api/use";
 import { appLogin } from "./kinotic/login";
 import { AuthShell, Portal } from "./portal";
 import { SignIn, SignUp, VerifySignUp } from "./auth";

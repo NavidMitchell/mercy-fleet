@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect, Fragment } from "react";
-import { addNote as saveNote, loadPortal, logService as saveService, requestService as saveRequest, saveStaff, staffId, updateVehicle } from "./data";
+import { loadPortal, staffId } from "./data";
+import { failureMessage, failureReason, fleetOps, isChaos } from "./fleetOps";
 
 /* ============================================================
    BOB'S AUTO — Mercy Regional EMS Fleet Portal
@@ -131,6 +132,12 @@ export const CSS = `
 .modal .mb{padding:18px 22px 22px}
 .toasts{position:fixed;bottom:20px;right:20px;z-index:99;display:flex;flex-direction:column;gap:8px}
 .toast{background:var(--navy);color:#fff;border-left:4px solid var(--red);border-radius:7px;padding:11px 16px;font-size:.86rem;box-shadow:0 10px 30px -10px rgba(0,0,0,.4);max-width:340px;font-weight:600}
+.toast.err{background:#5c1416;border-left-color:var(--gold)}
+.btn:disabled{opacity:.55;cursor:not-allowed}
+.range{width:100%;accent-color:var(--red);margin:8px 0 2px}
+.chaos-on{background:#fdeaea;color:#b01e21;border:0;cursor:pointer;font-family:inherit}
+.probe-dots{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.probe-dot{width:26px;height:26px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:.62rem;font-weight:700;color:#fff}
 .secgrid{display:grid;grid-template-columns:340px 1fr;gap:18px;align-items:start}
 @media(max-width:1000px){.secgrid{grid-template-columns:1fr}.login{grid-template-columns:1fr}.login-l{display:none}}
 @media(max-width:860px){.frow,.fhead{grid-template-columns:80px 1fr 110px}.fcol-hide{display:none}.side{width:64px}.side .btag,.side .bname,.side .navtext,.side .userbox .utxt{display:none}.navit{justify-content:center;padding:12px 0}.content{padding:18px 14px 60px}}
@@ -228,7 +235,7 @@ const AMB_PHOTO = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAoHCA
 function StatusPill({ status, days }) {
   const m = STATUS_META[status];
   return (
-    <span className={`pill ${m.cls}`}><span className="dot" />{m.label}{status === "overdue" && days ? ` · ${days - RFP.intervals.service}d` : ""}</span>
+    <span className={`pill ${m.cls}`}><span className="dot" />{m.label}{status === "overdue" && days != null ? ` · ${days}d` : ""}</span>
   );
 }
 
@@ -375,7 +382,7 @@ function Dashboard({ vehicles, setView, openVehicle, isCustomer }) {
                     <td><b style={{ fontFamily: "var(--display)", color: "var(--navy)" }}>{v.unit}</b><div style={{ fontSize: ".72rem", color: "var(--muted)" }}>{v.chassis}</div></td>
                     <td><span style={{ display: "inline-block", width: 8, height: 8, borderRadius: 2, background: locOf(v.loc).color, marginRight: 6 }} />{locOf(v.loc).name}</td>
                     <td className="mono" style={{ fontSize: ".78rem" }}>{fmtS(v.lastService)}</td>
-                    <td><StatusPill status={v.status} days={v.lastDays} /></td>
+                    <td><StatusPill status={v.status} days={v.overdueDays} /></td>
                     <td style={{ textAlign: "right" }}><button className="btn btn-navy btn-sm" onClick={() => openVehicle(v)}>Open</button></td>
                   </tr>
                 ))}
@@ -401,10 +408,10 @@ function Dashboard({ vehicles, setView, openVehicle, isCustomer }) {
 
 /* ---------------- FLEET LIST (fleet.png layout) ---------------- */
 
-function Fleet({ vehicles, openVehicle, toast }) {
+function Fleet({ vehicles, openVehicle, toast, station = "all" }) {
   const [q, setQ] = useState("");
   const [st, setSt] = useState("all");
-  const [lc, setLc] = useState("all");
+  const [lc, setLc] = useState(station);
   const list = useMemo(() => vehicles.filter((v) =>
     (st === "all" || v.status === st) && (lc === "all" || v.loc === lc) &&
     (!q || (v.unit + v.chassis + v.vin + v.driver + v.cls).toLowerCase().includes(q.toLowerCase()))
@@ -460,9 +467,9 @@ function Fleet({ vehicles, openVehicle, toast }) {
               <div className="fcol-hide mono" style={{ fontSize: ".82rem", color: v.status === "overdue" ? "var(--red-dark)" : "inherit", fontWeight: v.status === "overdue" ? 700 : 400 }}>{fmtS(v.nextService)}</div>
               <div className="statusact">
                 <div>
-                  <StatusPill status={v.status} days={v.lastDays} />
+                  <StatusPill status={v.status} days={v.overdueDays} />
                   <div className="ssub" style={{ marginTop: 3 }}>
-                    {v.status === "overdue" ? `${v.lastDays - RFP.intervals.service} days past cycle` : v.status === "due" ? (v.openRequests.length ? "service requested" : `due ${fmtS(v.nextService)}`) : v.status === "oos" ? "Fleet Manager notified" : v.status === "contact" ? `driver ${v.slack} unreachable` : `decal: next ${fmtS(v.nextService)}`}
+                    {v.status === "overdue" ? (v.neverServiced ? "never serviced" : `${v.overdueDays} days past cycle`) : v.status === "due" ? (v.openRequests.length ? "service requested" : `due ${fmtS(v.nextService)}`) : v.status === "oos" ? "Fleet Manager notified" : v.status === "contact" ? `driver ${v.slack} unreachable` : `decal: next ${fmtS(v.nextService)}`}
                   </div>
                 </div>
                 <button className={`btn btn-sm ${m.btn}`} onClick={() => openVehicle(v)}>{m.action}</button>
@@ -495,6 +502,19 @@ function VehicleDetail({ v, back, toast, requestService, addNote, isCustomer, lo
   const [showContact, setShowContact] = useState(false);
   const [contact, setContact] = useState({ driver: v.driver, slack: v.slack });
   const [noteTxt, setNoteTxt] = useState("");
+  // Which action is saving. A dialog stays open until its change saves, so a failure keeps what was typed.
+  const [busy, setBusy] = useState(null);
+  const run = async (what, work, onSaved) => {
+    if (busy) return;
+    setBusy(what);
+    const ok = await work();
+    setBusy(null);
+    if (ok) onSaved?.();
+  };
+  const submitNote = () => {
+    const text = noteTxt.trim();
+    if (text) run("note", () => addNote(v.id, text), () => setNoteTxt(""));
+  };
   const parts = PARTS[v.parts] || { oilFilter: "—", airFilter: "—", cabinFilter: null, oilQts: 0 };
   const myTsbs = TSBS.filter((t) => t.applies.some((a) => v.chassis.startsWith(a) || a === v.chassis));
 
@@ -517,11 +537,11 @@ function VehicleDetail({ v, back, toast, requestService, addNote, isCustomer, lo
           )}
           <div className="vp-rows">
             <div className="vp-row"><span>Last service date</span><b className="mono">{fmtS(v.lastService)}</b></div>
-            <div className="vp-row"><span>Next service due</span><b className="mono" style={v.status === "overdue" ? { color: "var(--red-dark)" } : null}>{fmtS(v.nextService)}{v.status === "overdue" ? ` · ${v.lastDays - RFP.intervals.service}d overdue` : ""}</b></div>
+            <div className="vp-row"><span>Next service due</span><b className="mono" style={v.status === "overdue" ? { color: "var(--red-dark)" } : null}>{fmtS(v.nextService)}{v.status === "overdue" && !v.neverServiced ? ` · ${v.overdueDays}d overdue` : ""}</b></div>
             <div className="vp-row"><span>VIN</span><b className="mono" style={{ fontSize: ".78rem" }}>{v.vin}</b></div>
             <div className="vp-row"><span>Last usage reading</span><b className="mono">{v.miles.toLocaleString()} mi</b></div>
             <div className="vp-row"><span>Driver</span><b>{v.driver} <span className="mono" style={{ color: "var(--muted)", fontWeight: 500, fontSize: ".76rem" }}>{v.slack}</span></b></div>
-            <div className="vp-row"><span>Status</span><StatusPill status={v.status} days={v.lastDays} /></div>
+            <div className="vp-row"><span>Status</span><StatusPill status={v.status} days={v.overdueDays} /></div>
           </div>
           <div className="vp-actions">
             {!isCustomer && <button className="btn btn-navy" onClick={() => setShowLog(true)}>Log service</button>}
@@ -529,7 +549,7 @@ function VehicleDetail({ v, back, toast, requestService, addNote, isCustomer, lo
             {!isCustomer && <button className="btn btn-ghost" onClick={() => toast(`Decal printed: ${v.unit} — next service ${fmtS(v.nextService)} @ ${(v.miles + 5000).toLocaleString()} mi`)}>Print decal</button>}
             {v.driverContactIssue && <button className="btn btn-ghost" onClick={() => setShowContact(true)}>Update driver contact</button>}
             {v.outOfService
-              ? <button className="btn btn-ghost" onClick={() => setOutOfService(v.id, false, "")} style={{ color: "var(--ok)" }}>Return to service</button>
+              ? <button className="btn btn-ghost" disabled={busy === "rts"} onClick={() => run("rts", () => setOutOfService(v.id, false, ""))} style={{ color: "var(--ok)" }}>{busy === "rts" ? "Saving…" : "Return to service"}</button>
               : <button className="btn btn-ghost" onClick={() => setShowOOS(true)} style={{ color: "var(--red-dark)", borderColor: "#f3c9ca" }}>Report out of service</button>}
           </div>
         </div>
@@ -677,8 +697,8 @@ function VehicleDetail({ v, back, toast, requestService, addNote, isCustomer, lo
           {tab === "notes" && (
             <Section title="Service notes">
               <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
-                <input className="input" placeholder={`Add a note for ${v.unit}…`} value={noteTxt} onChange={(e) => setNoteTxt(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && noteTxt.trim()) { addNote(v.id, noteTxt.trim()); setNoteTxt(""); } }} />
-                <button className="btn btn-navy" onClick={() => { if (noteTxt.trim()) { addNote(v.id, noteTxt.trim()); setNoteTxt(""); } }}>Add</button>
+                <input className="input" placeholder={`Add a note for ${v.unit}…`} value={noteTxt} disabled={busy === "note"} onChange={(e) => setNoteTxt(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") submitNote(); }} />
+                <button className="btn btn-navy" disabled={busy === "note" || !noteTxt.trim()} onClick={submitNote}>{busy === "note" ? "Adding…" : "Add"}</button>
               </div>
               {v.notes.map((n, i) => (
                 <div key={i} style={{ padding: "9px 0", borderBottom: "1px dashed #efece4", fontSize: ".86rem" }}>
@@ -703,7 +723,7 @@ function VehicleDetail({ v, back, toast, requestService, addNote, isCustomer, lo
           <select className="select" style={{ margin: "5px 0 12px" }} value={reqReason} onChange={(e) => setReqReason(e.target.value)}>
             {REQUEST_REASONS.map((r) => <option key={r}>{r}</option>)}
           </select>
-          <button className="btn btn-red" style={{ width: "100%", justifyContent: "center" }} onClick={() => { requestService(v.id, reqReason); setShowReq(false); }}>Submit request</button>
+          <button className="btn btn-red" style={{ width: "100%", justifyContent: "center" }} disabled={busy === "req"} onClick={() => run("req", () => requestService(v.id, reqReason), () => setShowReq(false))}>{busy === "req" ? "Submitting…" : "Submit request"}</button>
         </Modal>
       )}
       {showOOS && (
@@ -714,18 +734,18 @@ function VehicleDetail({ v, back, toast, requestService, addNote, isCustomer, lo
           </div>
           <label className="lbl">What's wrong?</label>
           <input className="input" style={{ margin: "5px 0 14px" }} placeholder="e.g. Coolant leak — unit can't respond" value={oosReason} onChange={(e) => setOosReason(e.target.value)} />
-          <button className="btn btn-red" style={{ width: "100%", justifyContent: "center", marginBottom: 8 }} disabled={!oosReason.trim()} onClick={() => { setOutOfService(v.id, true, oosReason.trim()); setShowOOS(false); setOosReason(""); }}>Mark out of service</button>
+          <button className="btn btn-red" style={{ width: "100%", justifyContent: "center", marginBottom: 8 }} disabled={!oosReason.trim() || busy === "oos"} onClick={() => run("oos", () => setOutOfService(v.id, true, oosReason.trim()), () => { setShowOOS(false); setOosReason(""); })}>{busy === "oos" ? "Saving…" : "Mark out of service"}</button>
           <a className="btn btn-ghost" style={{ width: "100%", justifyContent: "center", textDecoration: "none" }} href={`tel:${RFP.fleetMgr.phone.replace(/[^0-9+]/g, "")}`}>📞 Call {RFP.fleetMgr.name}</a>
         </Modal>
       )}
-      {showLog && <LogServiceModal v={v} onClose={() => setShowLog(false)} onSave={(visit) => { logService(v, visit); setShowLog(false); }} />}
+      {showLog && <LogServiceModal v={v} busy={busy === "log"} onClose={() => setShowLog(false)} onSave={(visit) => run("log", () => logService(v, visit), () => setShowLog(false))} />}
       {showContact && (
         <Modal title={`Driver contact — ${v.unit}`} onClose={() => setShowContact(false)}>
           <label className="lbl">Driver</label>
           <input className="input" style={{ margin: "5px 0 12px" }} value={contact.driver} onChange={(e) => setContact({ ...contact, driver: e.target.value })} />
           <label className="lbl">Slack handle</label>
           <input className="input" style={{ margin: "5px 0 16px" }} value={contact.slack} onChange={(e) => setContact({ ...contact, slack: e.target.value })} />
-          <button className="btn btn-red" style={{ width: "100%", justifyContent: "center" }} disabled={!contact.driver.trim()} onClick={() => { updateContact(v.id, contact.driver.trim(), contact.slack.trim()); setShowContact(false); }}>Save contact</button>
+          <button className="btn btn-red" style={{ width: "100%", justifyContent: "center" }} disabled={!contact.driver.trim() || busy === "contact"} onClick={() => run("contact", () => updateContact(v.id, contact.driver.trim(), contact.slack.trim()), () => setShowContact(false))}>{busy === "contact" ? "Saving…" : "Save contact"}</button>
         </Modal>
       )}
     </div>
@@ -733,7 +753,7 @@ function VehicleDetail({ v, back, toast, requestService, addNote, isCustomer, lo
 }
 
 /** Records a completed visit; the checklist starts from the contract's service list. */
-function LogServiceModal({ v, onClose, onSave }) {
+function LogServiceModal({ v, busy, onClose, onSave }) {
   const airDue = v.airFilterDue && v.airFilterDue <= new Date(REF.today.getTime() + 14 * 86400000);
   const cabinDue = v.cabinFilterDue && v.cabinFilterDue <= new Date(REF.today.getTime() + 14 * 86400000);
   const base = RFP.services.filter((s) => !/air filter/i.test(s));
@@ -759,11 +779,11 @@ function LogServiceModal({ v, onClose, onSave }) {
       </div>
       <label className="lbl">Tech note (optional)</label>
       <input className="input" style={{ margin: "5px 0 16px" }} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Anything the next visit should know" />
-      <button className="btn btn-red" style={{ width: "100%", justifyContent: "center" }} disabled={!valid} onClick={() => onSave({
+      <button className="btn btn-red" style={{ width: "100%", justifyContent: "center" }} disabled={!valid || busy} onClick={() => onSave({
         miles: milesNum,
         items: [...base.filter((s) => checked[s]), ...(air ? ["Engine air filter — date/mileage marked on housing (silver marker)"] : []), ...(cabin ? ["Cabin air filter"] : [])],
         airFilterChanged: air, cabinFilterChanged: cabin, techNote: note.trim(),
-      })}>Save visit & invoice</button>
+      })}>{busy ? "Saving…" : "Save visit & invoice"}</button>
     </Modal>
   );
 }
@@ -875,7 +895,8 @@ function Invoices({ vehicles, toast }) {
     }));
     return Object.values(byBatch);
   }, [vehicles]);
-  const allInv = useMemo(() => vehicles.flatMap((v) => v.invoices.map((i) => ({ ...i, unit: v.unit }))).sort((a, b) => b.date - a.date).slice(0, 25), [vehicles]);
+  const allInv = useMemo(() => vehicles.flatMap((v) => v.invoices.map((i) => ({ ...i, unit: v.unit }))).sort((a, b) => b.date - a.date), [vehicles]);
+  const recent = allInv.slice(0, 25);
   const submitted = allInv.filter((i) => i.status !== "Paid");
   const mailto = `mailto:${RFP.fleetMgr.email}?subject=${encodeURIComponent(`${RFP.provider.name} invoices — cycle ending ${fmt(REF.today)}`)}&body=${encodeURIComponent(
     `${submitted.length} invoices, ${money(submitted.reduce((t, i) => t + i.amount, 0))} total:\n\n` + submitted.map((i) => `${i.id}  ${i.unit}  ${fmtS(i.date)}  ${money(i.amount)}`).join("\n"))}`;
@@ -892,10 +913,10 @@ function Invoices({ vehicles, toast }) {
           </div>
         ))}
       </div>
-      <Section title="Recent invoices" right={<a className="btn btn-red btn-sm" style={{ textDecoration: "none" }} href={mailto}>Email open invoices to {RFP.fleetMgr.name.split(" ")[0]}</a>} pad={false}>
+      <Section title="Recent invoices" right={<a className="btn btn-red btn-sm" style={{ textDecoration: "none" }} href={mailto}>Email {submitted.length} open invoices to {RFP.fleetMgr.name.split(" ")[0]}</a>} pad={false}>
         <table className="tbl">
           <thead><tr><th>Invoice</th><th>Unit</th><th>Date</th><th>Description</th><th>Amount</th><th>Status</th></tr></thead>
-          <tbody>{allInv.map((i) => (
+          <tbody>{recent.map((i) => (
             <tr key={i.rowId}>
               <td className="mono" style={{ fontWeight: 600 }}>{i.id}</td>
               <td><b style={{ fontFamily: "var(--display)", color: "var(--navy)" }}>{i.unit}</b></td>
@@ -912,16 +933,20 @@ function Invoices({ vehicles, toast }) {
 
 /* ---------------- USERS ---------------- */
 
-function Users({ users, setUsers, toast }) {
+function Users({ users, saveUser, toast }) {
   const [show, setShow] = useState(false);
   const [edit, setEdit] = useState(null);
+  const [busy, setBusy] = useState(false);
   const [f, setF] = useState({ name: "", email: "", role: "Technician", org: "Bob's Auto" });
-  const open = (u) => { setEdit(u); setF(u ? { ...u } : { name: "", email: "", role: "Technician", org: "Bob's Auto" }); setShow(true); };
-  const save = () => {
-    if (!f.name || !f.email) { toast("Name and email are required"); return; }
-    if (edit) { setUsers(users.map((u) => u.id === edit.id ? { ...u, ...f } : u)); toast(`Updated ${f.name}`); }
-    else { setUsers([...users, { ...f, id: Date.now(), active: true }]); toast(`${f.name} added — they can sign up with ${f.email}`); }
-    setShow(false);
+  const open = (u) => { setEdit(u); setF(u ? { name: u.name, email: u.email, role: u.role, org: u.org } : { name: "", email: "", role: "Technician", org: "Bob's Auto" }); setShow(true); };
+  const save = async () => {
+    const name = f.name.trim(), email = f.email.trim();
+    if (!name || !email) { toast("Enter a name and an email"); return; }
+    setBusy(true);
+    const ok = await saveUser({ ...f, name, email, active: edit ? edit.active : true }, edit?.id ?? null,
+      edit ? `Updated ${name}` : `${name} added — they can sign up with ${email}`);
+    setBusy(false);
+    if (ok) setShow(false);
   };
   return (
     <div>
@@ -944,7 +969,7 @@ function Users({ users, setUsers, toast }) {
               <td>{u.active ? "Active" : "Deactivated"}</td>
               <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                 <button className="btn btn-ghost btn-sm" onClick={() => open(u)}>Edit</button>{" "}
-                <button className="btn btn-ghost btn-sm" style={{ color: u.active ? "var(--red-dark)" : "var(--ok)" }} onClick={() => { setUsers(users.map((x) => x.id === u.id ? { ...x, active: !x.active } : x)); toast(`${u.name} ${u.active ? "deactivated" : "reactivated"}`); }}>{u.active ? "Deactivate" : "Reactivate"}</button>
+                <button className="btn btn-ghost btn-sm" style={{ color: u.active ? "var(--red-dark)" : "var(--ok)" }} onClick={() => saveUser({ name: u.name, email: u.email, role: u.role, org: u.org, active: !u.active }, u.id, `${u.name} ${u.active ? "deactivated" : "reactivated"}`)}>{u.active ? "Deactivate" : "Reactivate"}</button>
               </td>
             </tr>
           ))}</tbody>
@@ -971,9 +996,148 @@ function Users({ users, setUsers, toast }) {
             <div><label className="lbl">Organization</label>
               <input className="input" style={{ marginTop: 5 }} value={f.org} onChange={(e) => setF({ ...f, org: e.target.value })} /></div>
           </div>
-          <button className="btn btn-red" style={{ width: "100%", justifyContent: "center" }} onClick={save}>{edit ? "Save changes" : "Add user"}</button>
+          <button className="btn btn-red" style={{ width: "100%", justifyContent: "center" }} disabled={busy} onClick={save}>{busy ? "Saving…" : edit ? "Save changes" : "Add user"}</button>
         </Modal>
       )}
+    </div>
+  );
+}
+
+/* ---------------- CHAOS MODE ---------------- */
+
+const chaosFields = (c) => ({ enabled: c.enabled, failurePercent: c.failurePercent, slowPercent: c.slowPercent, maxDelayMs: c.maxDelayMs });
+const secs = (ms) => (ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.round(ms)} ms`);
+const PROBE_COUNT = 20;
+// A probe that took longer than this was slowed by chaos mode; an undisturbed one answers well under it
+const SLOW_MS = 400;
+
+function ChaosSlider({ label, hint, value, min, max, step, show, onChange }) {
+  return (
+    <div style={{ marginBottom: 14 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+        <label className="lbl">{label}</label><b className="mono" style={{ color: "var(--navy)" }}>{show(value)}</b>
+      </div>
+      <input className="range" type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
+      <div style={{ fontSize: ".74rem", color: "var(--muted)" }}>{hint}</div>
+    </div>
+  );
+}
+
+function ChaosView({ chaos, reload, saveChaos }) {
+  // Edits not yet saved; null shows what is saved
+  const [edits, setEdits] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [probes, setProbes] = useState([]);
+  const [probing, setProbing] = useState(false);
+  useEffect(() => { reload(); }, []);
+
+  if (!chaos) {
+    return (
+      <Section title="Chaos mode">
+        <p style={{ marginBottom: 12 }}>We couldn't reach the fleet-ops service to read the chaos settings.</p>
+        <button className="btn btn-navy" onClick={reload}>Try again</button>
+      </Section>
+    );
+  }
+
+  const saved = chaosFields(chaos);
+  const form = edits ?? saved;
+  const dirty = Object.keys(saved).some((k) => form[k] !== saved[k]);
+  const edit = (k, val) => setEdits({ ...form, [k]: val });
+  const save = async (next) => {
+    setBusy(true);
+    if (await saveChaos(next)) setEdits(null);
+    setBusy(false);
+  };
+
+  const runProbes = async () => {
+    setProbing(true);
+    const results = Array.from({ length: PROBE_COUNT }, (_, i) => ({ i, state: "running" }));
+    setProbes(results);
+    await Promise.all(results.map(async (r) => {
+      const started = performance.now();
+      let next;
+      try {
+        await fleetOps.probe();
+        const ms = performance.now() - started;
+        next = { ...r, state: ms >= SLOW_MS ? "slow" : "ok", ms };
+      } catch (e) {
+        next = { ...r, state: isChaos(e) ? "chaos" : "error", ms: performance.now() - started, why: failureReason(e) };
+      }
+      setProbes((list) => list.map((x) => (x.i === r.i ? next : x)));
+    }));
+    setProbing(false);
+  };
+
+  const done = probes.filter((p) => p.state !== "running");
+  const failed = done.filter((p) => p.state === "chaos" || p.state === "error");
+  const slow = done.filter((p) => p.state === "slow");
+  const reasons = [...new Set(failed.map((p) => p.why))];
+  const DOT = { running: "#c9d3dc", ok: "var(--ok)", slow: "var(--warn)", chaos: "var(--red)", error: "#33424f" };
+
+  return (
+    <div>
+      <div className="card" style={{ borderLeft: `4px solid ${chaos.enabled ? "var(--red)" : "var(--ok)"}`, padding: "16px 18px", marginBottom: 16, display: "flex", flexWrap: "wrap", gap: 14, alignItems: "center", justifyContent: "space-between" }}>
+        <div>
+          <div className="eyebrow">Chaos mode</div>
+          <h2 style={{ fontSize: "1.3rem", margin: "4px 0" }}>{chaos.enabled ? "On — changes fail and slow down on purpose" : "Off — the portal runs normally"}</h2>
+          <div style={{ fontSize: ".8rem", color: "var(--muted)" }}>
+            {chaos.updatedBy ? `Last changed by ${chaos.updatedBy}${chaos.updatedAt ? ` · ${fmt(new Date(chaos.updatedAt))}` : ""}` : "Never turned on"}
+          </div>
+        </div>
+        <button className={`btn ${chaos.enabled ? "btn-navy" : "btn-red"}`} disabled={busy} onClick={() => save({ ...form, enabled: !chaos.enabled })}>
+          {busy ? "Saving…" : chaos.enabled ? "Turn chaos mode off" : dirty ? "Save and turn on" : "Turn chaos mode on"}
+        </button>
+      </div>
+
+      <div className="secgrid">
+        <Section title="Settings">
+          <ChaosSlider label="Failures" value={form.failurePercent} min={0} max={100} step={5} show={(n) => `${n}%`} onChange={(n) => edit("failurePercent", n)}
+            hint="Share of changes that fail: a timeout, a write conflict, storage unavailable, or a code bug." />
+          <ChaosSlider label="Slow changes" value={form.slowPercent} min={0} max={100} step={5} show={(n) => `${n}%`} onChange={(n) => edit("slowPercent", n)}
+            hint="Share of changes held up before they run." />
+          <ChaosSlider label="Longest delay" value={form.maxDelayMs} min={0} max={10000} step={250} show={secs} onChange={(n) => edit("maxDelayMs", n)}
+            hint="A slow change waits up to this long. Timeouts wait this long, at least half a second, then fail." />
+          {dirty && (
+            <div style={{ display: "flex", gap: 8 }}>
+              <button className="btn btn-red btn-sm" disabled={busy} onClick={() => save(form)}>{busy ? "Saving…" : "Save settings"}</button>
+              <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => setEdits(null)}>Discard</button>
+            </div>
+          )}
+          <p style={{ fontSize: ".76rem", color: "var(--muted)", marginTop: 12 }}>
+            Applies to every change the portal saves: visits, notes, service requests, vehicle status and users. Signing in and loading the fleet aren't affected. A change takes effect within a few seconds.
+          </p>
+        </Section>
+
+        <Section title="Try it" right={<button className="btn btn-navy btn-sm" disabled={probing} onClick={runProbes}>{probing ? "Running…" : `Run ${PROBE_COUNT} test operations`}</button>}>
+          <p style={{ fontSize: ".85rem" }}>Sends test operations through the same chaos checks a real change goes through, without saving anything. Each one shows up in the traces.</p>
+          {probes.length === 0 ? (
+            <p style={{ fontSize: ".8rem", color: "var(--muted)", marginTop: 10 }}>{chaos.enabled ? "Run a batch to see the current settings at work." : "Chaos mode is off, so every test operation should succeed quickly."}</p>
+          ) : (
+            <>
+              <div className="probe-dots">
+                {probes.map((p) => (
+                  <div key={p.i} className="probe-dot" style={{ background: DOT[p.state] }} title={p.state === "running" ? "Running" : `${p.state === "chaos" ? "Failed by chaos mode" : p.state === "error" ? "Failed" : p.state === "slow" ? "Slow" : "OK"} · ${secs(p.ms)}${p.why ? ` · ${p.why}` : ""}`}>
+                    {p.state === "running" ? "…" : p.state === "chaos" || p.state === "error" ? "✕" : p.ms >= 1000 ? `${(p.ms / 1000).toFixed(1)}` : "✓"}
+                  </div>
+                ))}
+              </div>
+              <div style={{ display: "flex", gap: 14, flexWrap: "wrap", fontSize: ".8rem", marginBottom: 8 }}>
+                <span><b style={{ color: "var(--ok)" }}>{done.length - failed.length}</b> succeeded</span>
+                <span><b style={{ color: "var(--red-dark)" }}>{failed.length}</b> failed</span>
+                <span><b style={{ color: "#9a6206" }}>{slow.length}</b> slow</span>
+                {done.length > 0 && <span>slowest <b className="mono">{secs(Math.max(...done.map((p) => p.ms)))}</b></span>}
+              </div>
+              {reasons.length > 0 && (
+                <div style={{ fontSize: ".78rem", color: "var(--muted)" }}>
+                  <div className="lbl" style={{ marginBottom: 4 }}>Why they failed</div>
+                  {reasons.map((r) => <div key={r} className="mono" style={{ padding: "3px 0" }}>{r}</div>)}
+                </div>
+              )}
+            </>
+          )}
+        </Section>
+      </div>
     </div>
   );
 }
@@ -987,6 +1151,7 @@ const NAV = [
   { id: "calendar", label: "Calendar", ic: "🗓" },
   { id: "invoices", label: "Invoices", ic: "🧾" },
   { id: "users", label: "Users", ic: "👤", admin: true },
+  { id: "chaos", label: "Chaos mode", ic: "⚡", admin: true },
 ];
 
 const ROLES = ["Admin", "Technician", "Customer (Mercy)"];
@@ -1001,12 +1166,26 @@ export function Portal({ account, onSignOut }) {
   const [view, setView] = useState("dash");
   const [sel, setSel] = useState(null);
   const [toasts, setToasts] = useState([]);
+  const [locFilter, setLocFilter] = useState("all");
+  const [chaos, setChaos] = useState(null);
 
-  const toast = (msg) => {
+  /** Shows a message; `err` marks a failure, which stays up longer. */
+  const toast = (msg, kind) => {
     const id = Date.now() + Math.random();
-    setToasts((t) => [...t, { id, msg }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3600);
+    setToasts((t) => [...t, { id, msg, kind }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === "err" ? 6000 : 3600);
   };
+
+  /** Reads the chaos settings; they change from any admin's portal, so they are read again every half minute. */
+  const loadChaos = async () => {
+    try { setChaos(await fleetOps.getChaos()); }
+    catch (e) { console.error("Could not read the chaos settings", e); }
+  };
+  useEffect(() => {
+    loadChaos();
+    const timer = setInterval(loadChaos, 30_000);
+    return () => clearInterval(timer);
+  }, []);
 
   /** Loads everything; `quiet` keeps the current screen up while it reloads after a change. */
   const load = async (quiet = false) => {
@@ -1016,7 +1195,7 @@ export function Portal({ account, onSignOut }) {
       let list = staff;
       // The first time someone signs in, add them to the Users list
       if (!list.some((u) => u.id === staffId(account.email))) {
-        const added = await saveStaff({ id: "", name: account.name, email: account.email, role: "Admin", org: "Bob’s Auto", active: true });
+        const added = await fleetOps.ensureStaff({ name: account.name, email: account.email, role: "Admin", org: "Bob’s Auto", active: true });
         list = [...list, added];
       }
       setUsersState(list);
@@ -1037,47 +1216,60 @@ export function Portal({ account, onSignOut }) {
   const me = { name: mine?.name || account.name, email: account.email, role: viewAs || mine?.role || "Admin", org: mine?.org || "Bob’s Auto" };
   const isCustomer = me.role === "Customer (Mercy)";
 
-  /** Runs a change, then reloads so every screen shows what was saved. */
+  /**
+   * Saves a change through fleet-ops, then reloads so every screen shows what was saved.
+   * Resolves to whether it saved, so a dialog can stay open when it didn't.
+   */
   const change = async (work, done, failed) => {
     try {
       await work();
-      await load(true);
-      if (done) toast(done);
     } catch (e) {
       console.error(failed, e);
-      toast(`${failed} Try again.`);
+      toast(failureMessage(e, failed), "err");
+      return false;
+    }
+    await load(true);
+    if (done) toast(done);
+    return true;
+  };
+
+  /** Saves one staff member; `previousId` is their row before an email change, or null for someone new. */
+  const saveUser = async (user, previousId, done) => {
+    try {
+      const saved = await fleetOps.saveStaff(user, previousId);
+      setUsersState((list) => [...list.filter((u) => u.id !== previousId && u.id !== saved.id), saved].sort((a, b) => a.name.localeCompare(b.name)));
+      toast(done);
+      return true;
+    } catch (e) {
+      console.error("Could not save the user", e);
+      toast(failureMessage(e, "That change didn't save."), "err");
+      return false;
     }
   };
 
-  // Users page edits: save every row that changed, then show what was saved
-  const setUsers = async (next) => {
-    const prev = users;
-    setUsersState(next);
+  const saveChaos = async (next) => {
     try {
-      const saved = [];
-      for (const u of next) {
-        const before = prev.find((p) => p.id === u.id);
-        if (before === u) { saved.push(u); continue; }
-        saved.push(await saveStaff({ ...u, id: before ? u.id : "" }, before?.id));
-      }
-      setUsersState(saved.sort((a, b) => a.name.localeCompare(b.name)));
+      const saved = await fleetOps.setChaos(next, me.name);
+      setChaos(saved);
+      toast(saved.enabled ? `Chaos mode on — ${saved.failurePercent}% of changes fail, ${saved.slowPercent}% run slow` : "Chaos mode off — changes save normally");
+      return true;
     } catch (e) {
-      console.error("Could not save the user", e);
-      setUsersState(prev);
-      toast("That change didn't save. Try again.");
+      console.error("Could not save the chaos settings", e);
+      toast("The chaos settings didn't save. Try again.", "err");
+      return false;
     }
   };
 
   const unitOf = (id) => vehicles.find((x) => x.id === id);
   const openVehicle = (v) => { setSel(v.id); setView("vehicle"); };
-  const requestService = (id, reason) => change(() => saveRequest(id, reason, me.name),
+  const requestService = (id, reason) => change(() => fleetOps.requestService(id, reason, me.name),
     `Service request logged for ${unitOf(id).unit} — added to the make-up window`, "The service request didn't save.");
-  const addNote = (id, text) => change(() => saveNote(id, text, me.name), "Note added", "The note didn't save.");
-  const logService = (v, visit) => change(() => saveService(v, REF, { ...visit, technician: me.name }),
+  const addNote = (id, text) => change(() => fleetOps.addNote(id, text, me.name), "Note added", "The note didn't save.");
+  const logService = (v, visit) => change(() => fleetOps.logService({ ...visit, vehicleId: v.id, technician: me.name, openRequestIds: v.openRequests.map((q) => q.id) }),
     `Visit logged for ${v.unit} and invoiced`, "The visit didn't save.");
-  const setOutOfService = (id, out, reason) => change(() => updateVehicle(id, { outOfService: out, outOfServiceReason: reason }),
+  const setOutOfService = (id, out, reason) => change(() => fleetOps.updateVehicle(id, { outOfService: out, outOfServiceReason: reason }),
     out ? `${unitOf(id).unit} marked out of service — call ${RFP.fleetMgr.name} now` : `${unitOf(id).unit} is back in service`, "That status change didn't save.");
-  const updateContact = (id, driver, slack) => change(() => updateVehicle(id, { driver, slack, driverContactIssue: false }),
+  const updateContact = (id, driver, slack) => change(() => fleetOps.updateVehicle(id, { driver, slack, driverContactIssue: false }),
     `Driver contact updated for ${unitOf(id).unit}`, "The contact didn't save.");
 
   if (state !== "ready" || !ready) {
@@ -1116,7 +1308,9 @@ export function Portal({ account, onSignOut }) {
 
   const selV = vehicles.find((v) => v.id === sel);
   const nav = NAV.filter((n) => !n.admin || me.role === "Admin");
-  const viewName = view === "users" && me.role !== "Admin" ? "dash" : view;
+  // A view the role can't open, such as Users after switching "view as", falls back to the dashboard
+  const viewName = view === "vehicle" || nav.some((n) => n.id === view) ? view : "dash";
+  const isAdmin = me.role === "Admin";
   const run = todaysRun();
 
   return (
@@ -1130,7 +1324,7 @@ export function Portal({ account, onSignOut }) {
           </div>
           <nav className="navlist">
             {nav.map((n) => (
-              <button key={n.id} className={`navit ${viewName === n.id || (n.id === "fleet" && viewName === "vehicle") ? "on" : ""}`} onClick={() => { setView(n.id); if (n.id !== "fleet") setSel(null); }}>
+              <button key={n.id} className={`navit ${viewName === n.id || (n.id === "fleet" && viewName === "vehicle") ? "on" : ""}`} onClick={() => { setView(n.id); setLocFilter("all"); if (n.id !== "fleet") setSel(null); }}>
                 <span className="ic">{n.ic}</span><span className="navtext">{n.label}</span>
               </button>
             ))}
@@ -1154,18 +1348,24 @@ export function Portal({ account, onSignOut }) {
               <b style={{ color: "var(--navy)", fontFamily: "var(--display)" }}>{RFP.customer}</b> · {vehicles.length} units · {LOCATIONS.length} stations · cycle day {REF.cycleDay} of {REF.cycleDays}
             </div>
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              {chaos?.enabled && (isAdmin
+                ? <button className="pill chaos-on" title="Open the chaos settings" onClick={() => setView("chaos")}>⚡ Chaos mode on</button>
+                : <span className="pill chaos-on" style={{ cursor: "default" }} title="Some changes fail or run slowly on purpose">⚡ Chaos mode on</span>)}
               <span className={`pill ${run.cls}`}><span className="dot" />{run.text}</span>
+              {/* The Kinotic assistant, acting as the signed-in user; its drawer opens on the right */}
+              <kinotic-use></kinotic-use>
               <a href={`tel:${RFP.provider.phone.replace(/[^0-9+]/g, "")}`} className="btn btn-red btn-sm" style={{ textDecoration: "none" }}>📞 {RFP.provider.phone}</a>
             </div>
           </div>
           <div className="content">
             {viewName === "dash" && <Dashboard vehicles={vehicles} setView={setView} openVehicle={openVehicle} isCustomer={isCustomer} />}
-            {viewName === "fleet" && <Fleet vehicles={vehicles} openVehicle={openVehicle} toast={toast} />}
+            {viewName === "fleet" && <Fleet key={locFilter} vehicles={vehicles} openVehicle={openVehicle} toast={toast} station={locFilter} />}
             {viewName === "vehicle" && selV && <VehicleDetail key={selV.id} v={selV} back={() => setView("fleet")} toast={toast} requestService={requestService} addNote={addNote} isCustomer={isCustomer} logService={logService} setOutOfService={setOutOfService} updateContact={updateContact} />}
-            {viewName === "locations" && <Locations vehicles={vehicles} setView={setView} setLocFilter={() => {}} />}
+            {viewName === "locations" && <Locations vehicles={vehicles} setView={setView} setLocFilter={setLocFilter} />}
             {viewName === "calendar" && <CalendarView vehicles={vehicles} />}
             {viewName === "invoices" && <Invoices vehicles={vehicles} toast={toast} />}
-            {viewName === "users" && <Users users={users} setUsers={setUsers} toast={toast} />}
+            {viewName === "users" && <Users users={users} saveUser={saveUser} toast={toast} />}
+            {viewName === "chaos" && <ChaosView chaos={chaos} reload={loadChaos} saveChaos={saveChaos} />}
           </div>
           <div style={{ marginTop: "auto", padding: "14px 26px", borderTop: "1px solid var(--line)", fontSize: ".72rem", color: "var(--muted)", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 6 }}>
             <span>{RFP.provider.name} · Mobile Fleet Division · {RFP.provider.address}</span>
@@ -1173,7 +1373,7 @@ export function Portal({ account, onSignOut }) {
           </div>
         </div>
       </div>
-      <div className="toasts">{toasts.map((t) => <div className="toast" key={t.id}>{t.msg}</div>)}</div>
+      <div className="toasts">{toasts.map((t) => <div className={`toast ${t.kind === "err" ? "err" : ""}`} key={t.id} role={t.kind === "err" ? "alert" : "status"}>{t.msg}</div>)}</div>
     </div>
   );
 }

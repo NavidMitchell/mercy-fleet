@@ -26,6 +26,16 @@
         "typescript",
       ],
     },
+    "packages/microservices/fleet-ops": {
+      "name": "@mercy-fleet/fleet-ops",
+      "version": "0.1.0",
+      "dependencies": {
+        "@kinotic-ai/app-api": "catalog:",
+        "@kinotic-ai/core": "catalog:",
+        "@mercy-fleet/domain": "workspace:*",
+        "@opentelemetry/api": "^1.9.1",
+      },
+    },
     "packages/ui/web": {
       "name": "web",
       "version": "0.1.0",
@@ -47,7 +57,7 @@
     },
   },
   "catalog": {
-    "@kinotic-ai/app-api": "5.0.0-beta.5",
+    "@kinotic-ai/app-api": "5.0.0-beta.6",
     "@kinotic-ai/core": "5.0.0-beta.31",
     "@kinotic-ai/persistence": "5.0.0-beta.22",
   },
@@ -196,7 +206,7 @@
 
     "@jridgewell/trace-mapping": ["@jridgewell/trace-mapping@0.3.31", "", { "dependencies": { "@jridgewell/resolve-uri": "^3.1.0", "@jridgewell/sourcemap-codec": "^1.4.14" } }, "sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw=="],
 
-    "@kinotic-ai/app-api": ["@kinotic-ai/app-api@5.0.0-beta.5", "", { "peerDependencies": { "@kinotic-ai/core": "^5.0.0-beta.31" } }, "sha512-iE8AfKK/PeG+TR2THlGkKuuW1oqf+PWYXmofwbhEWv4+n6qBQ1dL/el3hX080rpTzDz1UfudkCbqX0UjMMQuAg=="],
+    "@kinotic-ai/app-api": ["@kinotic-ai/app-api@5.0.0-beta.6", "", { "dependencies": { "rxjs": "^7.8.2" }, "peerDependencies": { "@kinotic-ai/core": "^5.0.0-beta.31" } }, "sha512-86VGty8Z5lI2oqCrs3zaETXdL4xKrpRiez+ownTJCahaY6595i+9k0msTYLdZns0G5Hn3VYzTpywSJevCqUjwg=="],
 
     "@kinotic-ai/core": ["@kinotic-ai/core@5.0.0-beta.31", "", { "dependencies": { "@kinotic-ai/idl": "^5.0.0-beta.6", "@opentelemetry/api": "^1.9.1", "@opentelemetry/semantic-conventions": "^1.40.0", "@stomp/rx-stomp": "^2.4.0", "@stomp/stompjs": "^7.3.0", "debug": "^4.4.3", "p-tap": "^4.0.0", "rxjs": "^7.8.2", "typescript-optional": "3.0.0-alpha.3", "uuid": "^13.0.0", "ws": "^8.21.0" } }, "sha512-F81oZM3ycvLWso+he3f5efOtXqhl0MFpAXSFJhu0sUiYIzTQ0VtlkOp44jVbNARoieWJRY7dkoWa7ZGj2h4RRg=="],
 
@@ -215,6 +225,8 @@
     "@kwsites/promise-deferred": ["@kwsites/promise-deferred@1.1.1", "", {}, "sha512-GaHYm+c0O9MjZRu0ongGBRbinu8gVAMd2UZjji6jVmqKtZluZnptXGWhz1E8j8D2HJ3f/yMxKAUC0b+57wncIw=="],
 
     "@mercy-fleet/domain": ["@mercy-fleet/domain@workspace:packages/domain"],
+
+    "@mercy-fleet/fleet-ops": ["@mercy-fleet/fleet-ops@workspace:packages/microservices/fleet-ops"],
 
     "@napi-rs/wasm-runtime": ["@napi-rs/wasm-runtime@1.2.7", "", { "dependencies": { "@tybys/wasm-util": "^0.10.3" }, "peerDependencies": { "@emnapi/core": "^1.7.1 || 2.0.0-beta.2 || 2.0.0-beta.3", "@emnapi/runtime": "^1.7.1 || 2.0.0-beta.2 || 2.0.0-beta.3" } }, "sha512-zJccwplOAbgfZju95IUHazLnx9RAPtPN2YGJXI6UbrgeaR9QfPjGrQL6ERkSAtnVCA4Q+83ApGyaX5zdpCaKkQ=="],
 
@@ -689,6 +701,8 @@
     "@babel/core/semver": ["semver@6.3.2", "", { "bin": { "semver": "bin/semver.js" } }, "sha512-GYrCADwpu6yV5OAvchkQ27Z5wwMxWAEMg5NNWjyHh/5DboFFqbdbvYNIvZouQpxXyeMPoTOh0vdPYKlf0ZswdQ=="],
 
     "@babel/helper-compilation-targets/semver": ["semver@6.3.2", "", { "bin": { "semver": "bin/semver.js" } }, "sha512-GYrCADwpu6yV5OAvchkQ27Z5wwMxWAEMg5NNWjyHh/5DboFFqbdbvYNIvZouQpxXyeMPoTOh0vdPYKlf0ZswdQ=="],
+
+    "@kinotic-ai/kinotic-cli/@kinotic-ai/app-api": ["@kinotic-ai/app-api@5.0.0-beta.5", "", { "peerDependencies": { "@kinotic-ai/core": "^5.0.0-beta.31" } }, "sha512-iE8AfKK/PeG+TR2THlGkKuuW1oqf+PWYXmofwbhEWv4+n6qBQ1dL/el3hX080rpTzDz1UfudkCbqX0UjMMQuAg=="],
 
     "@types/node/undici-types": ["undici-types@8.9.0", "", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
 
