@@ -1,0 +1,174 @@
+{
+  "type": "object",
+  "name": "ServiceContract",
+  "namespace": "mercy-fleet",
+  "decorators": [
+    {
+      "type": "Entity",
+      "multiTenancyType": 0,
+      "entityType": 0
+    }
+  ],
+  "properties": [
+    {
+      "name": "id",
+      "decorators": [
+        {
+          "type": "Id"
+        }
+      ],
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "customerName",
+      "decorators": [
+        {
+          "type": "NotNull"
+        }
+      ],
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "providerName",
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "providerPhone",
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "providerAddress",
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "cycleStart",
+      "type": {
+        "type": "date"
+      }
+    },
+    {
+      "name": "cycleDays",
+      "type": {
+        "type": "int"
+      }
+    },
+    {
+      "name": "serviceIntervalDays",
+      "type": {
+        "type": "int"
+      }
+    },
+    {
+      "name": "airFilterIntervalDays",
+      "type": {
+        "type": "int"
+      }
+    },
+    {
+      "name": "cabinFilterIntervalDays",
+      "type": {
+        "type": "int"
+      }
+    },
+    {
+      "name": "oilGrade",
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "oilBrand",
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "oilSpec",
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "oilNote",
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "services",
+      "type": {
+        "type": "array",
+        "contains": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "name": "decalNote",
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "markerNote",
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "airFilterCharge",
+      "type": {
+        "type": "double"
+      }
+    },
+    {
+      "name": "fleetManagerName",
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "fleetManagerTitle",
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "fleetManagerPhone",
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "fleetManagerEmail",
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "scheduleNotes",
+      "type": {
+        "type": "array",
+        "contains": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "name": "perUnitTimeNote",
+      "type": {
+        "type": "string"
+      }
+    }
+  ]
+}

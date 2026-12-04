@@ -5,7 +5,8 @@
         "build": "bunup",
         "dev": "bunup --watch",
         "generate": "kinotic generate",
-        "type-check": "bun run --filter '*' type-check"
+        "type-check": "bun run --filter '*' type-check",
+        "test-data": "bun scripts/generate-test-data.ts"
     },
     "devDependencies": {
         "@kinotic-ai/app-api": "catalog:",

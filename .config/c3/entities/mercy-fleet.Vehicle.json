@@ -56,13 +56,7 @@
       }
     },
     {
-      "name": "parts",
-      "type": {
-        "type": "string"
-      }
-    },
-    {
-      "name": "cls",
+      "name": "vehicleClass",
       "type": {
         "type": "string"
       }
@@ -86,33 +80,15 @@
       }
     },
     {
-      "name": "loc",
+      "name": "stationId",
       "type": {
         "type": "string"
       }
     },
     {
-      "name": "status",
+      "name": "partsSpecId",
       "type": {
         "type": "string"
-      }
-    },
-    {
-      "name": "lastService",
-      "type": {
-        "type": "date"
-      }
-    },
-    {
-      "name": "nextService",
-      "type": {
-        "type": "date"
-      }
-    },
-    {
-      "name": "lastDays",
-      "type": {
-        "type": "int"
       }
     },
     {
@@ -133,190 +109,21 @@
       }
     },
     {
-      "name": "airFilterDue",
+      "name": "driverContactIssue",
       "type": {
-        "type": "date"
+        "type": "boolean"
       }
     },
     {
-      "name": "cabinFilterDue",
+      "name": "outOfService",
       "type": {
-        "type": "date"
+        "type": "boolean"
       }
     },
     {
-      "name": "hist",
+      "name": "outOfServiceReason",
       "type": {
-        "type": "array",
-        "contains": {
-          "type": "object",
-          "name": "ServiceVisit",
-          "namespace": "mercy-fleet",
-          "properties": [
-            {
-              "name": "date",
-              "type": {
-                "type": "string"
-              }
-            },
-            {
-              "name": "miles",
-              "type": {
-                "type": "int"
-              }
-            },
-            {
-              "name": "tech",
-              "type": {
-                "type": "string"
-              }
-            },
-            {
-              "name": "items",
-              "type": {
-                "type": "array",
-                "contains": {
-                  "type": "string"
-                }
-              }
-            },
-            {
-              "name": "decal",
-              "type": {
-                "type": "string"
-              }
-            },
-            {
-              "name": "note",
-              "type": {
-                "type": "string"
-              }
-            }
-          ]
-        }
-      }
-    },
-    {
-      "name": "invoices",
-      "type": {
-        "type": "array",
-        "contains": {
-          "type": "object",
-          "name": "VehicleInvoice",
-          "namespace": "mercy-fleet",
-          "properties": [
-            {
-              "name": "id",
-              "type": {
-                "type": "string"
-              }
-            },
-            {
-              "name": "date",
-              "type": {
-                "type": "string"
-              }
-            },
-            {
-              "name": "desc",
-              "type": {
-                "type": "string"
-              }
-            },
-            {
-              "name": "amount",
-              "type": {
-                "type": "int"
-              }
-            },
-            {
-              "name": "status",
-              "type": {
-                "type": "string"
-              }
-            },
-            {
-              "name": "batch",
-              "type": {
-                "type": "string"
-              }
-            }
-          ]
-        }
-      }
-    },
-    {
-      "name": "inspections",
-      "type": {
-        "type": "array",
-        "contains": {
-          "type": "object",
-          "name": "Inspection",
-          "namespace": "mercy-fleet",
-          "properties": [
-            {
-              "name": "date",
-              "type": {
-                "type": "string"
-              }
-            },
-            {
-              "name": "type",
-              "type": {
-                "type": "string"
-              }
-            },
-            {
-              "name": "result",
-              "type": {
-                "type": "string"
-              }
-            },
-            {
-              "name": "brakes",
-              "type": {
-                "type": "string"
-              }
-            },
-            {
-              "name": "tires",
-              "type": {
-                "type": "string"
-              }
-            }
-          ]
-        }
-      }
-    },
-    {
-      "name": "notes",
-      "type": {
-        "type": "array",
-        "contains": {
-          "type": "object",
-          "name": "VehicleNote",
-          "namespace": "mercy-fleet",
-          "properties": [
-            {
-              "name": "text",
-              "type": {
-                "type": "string"
-              }
-            },
-            {
-              "name": "who",
-              "type": {
-                "type": "string"
-              }
-            },
-            {
-              "name": "when",
-              "type": {
-                "type": "string"
-              }
-            }
-          ]
-        }
+        "type": "string"
       }
     }
   ]

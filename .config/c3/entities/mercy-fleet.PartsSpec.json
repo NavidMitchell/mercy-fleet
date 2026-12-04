@@ -1,0 +1,61 @@
+{
+  "type": "object",
+  "name": "PartsSpec",
+  "namespace": "mercy-fleet",
+  "decorators": [
+    {
+      "type": "Entity",
+      "multiTenancyType": 0,
+      "entityType": 0
+    }
+  ],
+  "properties": [
+    {
+      "name": "id",
+      "decorators": [
+        {
+          "type": "Id"
+        }
+      ],
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "label",
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "oilFilter",
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "airFilter",
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "cabinFilter",
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "oilQuarts",
+      "type": {
+        "type": "double"
+      }
+    },
+    {
+      "name": "serviceRate",
+      "type": {
+        "type": "double"
+      }
+    }
+  ]
+}

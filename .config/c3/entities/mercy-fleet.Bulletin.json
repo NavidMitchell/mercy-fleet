@@ -1,0 +1,57 @@
+{
+  "type": "object",
+  "name": "Bulletin",
+  "namespace": "mercy-fleet",
+  "decorators": [
+    {
+      "type": "Entity",
+      "multiTenancyType": 0,
+      "entityType": 0
+    }
+  ],
+  "properties": [
+    {
+      "name": "id",
+      "decorators": [
+        {
+          "type": "Id"
+        }
+      ],
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "title",
+      "decorators": [
+        {
+          "type": "Text"
+        }
+      ],
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "action",
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "issued",
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "appliesTo",
+      "type": {
+        "type": "array",
+        "contains": {
+          "type": "string"
+        }
+      }
+    }
+  ]
+}

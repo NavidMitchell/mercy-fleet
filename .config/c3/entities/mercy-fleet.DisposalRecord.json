@@ -1,0 +1,67 @@
+{
+  "type": "object",
+  "name": "DisposalRecord",
+  "namespace": "mercy-fleet",
+  "decorators": [
+    {
+      "type": "Entity",
+      "multiTenancyType": 0,
+      "entityType": 0
+    }
+  ],
+  "properties": [
+    {
+      "name": "id",
+      "decorators": [
+        {
+          "type": "Id"
+        }
+      ],
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "hauledAt",
+      "type": {
+        "type": "date"
+      }
+    },
+    {
+      "name": "oilGallons",
+      "type": {
+        "type": "int"
+      }
+    },
+    {
+      "name": "filterCount",
+      "type": {
+        "type": "int"
+      }
+    },
+    {
+      "name": "filterNote",
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "hauler",
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "manifest",
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "status",
+      "type": {
+        "type": "string"
+      }
+    }
+  ]
+}

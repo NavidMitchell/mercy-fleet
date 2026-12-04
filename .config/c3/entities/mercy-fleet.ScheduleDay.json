@@ -1,0 +1,67 @@
+{
+  "type": "object",
+  "name": "ScheduleDay",
+  "namespace": "mercy-fleet",
+  "decorators": [
+    {
+      "type": "Entity",
+      "multiTenancyType": 0,
+      "entityType": 0
+    }
+  ],
+  "properties": [
+    {
+      "name": "id",
+      "decorators": [
+        {
+          "type": "Id"
+        }
+      ],
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "cycleDay",
+      "type": {
+        "type": "int"
+      }
+    },
+    {
+      "name": "kind",
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "label",
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "stationId",
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "title",
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "timeWindow",
+      "type": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "detail",
+      "type": {
+        "type": "string"
+      }
+    }
+  ]
+}

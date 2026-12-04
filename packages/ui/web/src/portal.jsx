@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, Fragment } from "react";
-import { loadPortal, saveStaff, staffId, updateVehicle } from "./data";
+import { addNote as saveNote, loadPortal, logService as saveService, requestService as saveRequest, saveStaff, staffId, updateVehicle } from "./data";
 
 /* ============================================================
    BOB'S AUTO — Mercy Regional EMS Fleet Portal
@@ -138,181 +138,35 @@ export const CSS = `
 
 /* ---------------- DATA ---------------- */
 
-const LOCATIONS = [
-  { id: "owasso", name: "Owasso", units: 18, miles: 90, color: "#e8821e", hub: true,
-    cadence: "2× / month — Sat 8:00 PM → Sun 2:00 PM", address: "9106 N Garnett Rd, Owasso, OK 74070" },
-  { id: "stfrancis", name: "St. Francis (Tulsa)", units: 8, miles: 68, color: "#178f8a",
-    cadence: "Monthly — weeknight, 5:00–11:30 PM", address: "6161 S Yale Ave, Tulsa, OK" },
-  { id: "glenpool", name: "Glenpool", units: 6, miles: 90, color: "#2f6fb0",
-    cadence: "Monthly — weeknight, 5:00–10:30 PM", address: "Glenpool, OK" },
-  { id: "sandsprings", name: "Sand Springs", units: 5, miles: 60, color: "#3f8f4e",
-    cadence: "Monthly — paired with Cleveland, 3:30–10:00 PM", address: "Sand Springs, OK" },
-  { id: "vinita", name: "Vinita", units: 5, miles: 170, color: "#7a52b3",
-    cadence: "Monthly — daytime long haul, 8 AM–4 PM", address: "Vinita, OK" },
-  { id: "cleveland", name: "Cleveland", units: 4, miles: 0, color: "#5a6472",
-    cadence: "Monthly — paired with Sand Springs (base town)", address: "Cleveland, OK 74020" },
-  { id: "cleora", name: "Cleora", units: 4, miles: 195, color: "#a8552e",
-    cadence: "Monthly — daytime long haul (Grand Lake)", address: "Cleora, OK" },
-];
-const locOf = (id) => LOCATIONS.find((l) => l.id === id);
-
-const RFP = {
-  oil: { grade: "Synthetic Blend 5W-30", brand: "Motorcraft (or equivalent)", spec: "Ford WSS-M2C171-F1", note: "Refill to factory level specification" },
-  services: [
-    "Engine oil & oil filter change",
-    "Engine air filter (every 3 months)",
-    "Cabin air filter (every 6 months — Transit)",
-    "Check & adjust all engine / mechanical fluids",
-    "Check & inflate tires to sidewall pressure",
-    "Lubricate all door latches & hinges",
-    "Inspect headlights, turn signals, hazards",
-    "Check & fill windshield washer fluid",
-  ],
-  decal: "Next-service decal affixed inside upper driver's windshield",
-  marker: "Air-filter change date + mileage written on housing in silver marker",
-  fleetMgr: { name: "Kristofer DeMauro", title: "Fleet Manager, Mercy Regional EMS", phone: "918-637-0509", email: "kdemauro@mercy-regional.com" },
-};
-
-const PARTS = {
-  transit35: { oilFilter: "FL-500S", airFilter: "CK4Z-9601-A", cabinFilter: "BK2Z-19N619-A", oilQts: 6.0 },
-  transit37: { oilFilter: "FL-500S", airFilter: "CK4Z-9601-A", cabinFilter: "BK2Z-19N619-A", oilQts: 6.0 },
-  e73: { oilFilter: "FL-820S", airFilter: "LCZ-2Z-9601-B", cabinFilter: null, oilQts: 7.0 },
-  e68: { oilFilter: "FL-820S", airFilter: "F5OZ-9601-BB", cabinFilter: null, oilQts: 6.0 },
-  support: { oilFilter: "FL-500S", airFilter: "FA-1927", cabinFilter: "FP-70", oilQts: 6.0 },
-};
-
-function rng(seed) { let t = seed; return () => { t += 0x6d2b79f5; let r = Math.imul(t ^ (t >>> 15), 1 | t); r ^= r + Math.imul(r ^ (r >>> 7), 61 | r); return ((r ^ (r >>> 14)) >>> 0) / 4294967296; }; }
-
-const FIRST = ["Travis","Dana","Marcus","Holly","Jared","Renee","Cole","Tasha","Brent","Maria","Kyle","Erin","Doug","Lacey","Omar","Beth","Chad","Nina","Ray","Jill","Tony","Kara","Wes","Lena","Gus"];
-const LAST = ["Whitfield","Okafor","Bryant","Sims","Calhoun","Pratt","Mendoza","Tilley","Vaughn","Ross","Keating","Dunn","Albright","Pace","Norwood","Hale","Briggs","Stout","Lund","Mott","Frey","Bishop","Crane","Ward","Yates"];
-
-const AMB_TEMPLATES = [
-  ...Array(2).fill({ chassis: "Ford Transit 250", engine: "3.7L V6 Gas", body: "van", parts: "transit37", cls: "Type II Ambulance" }),
-  ...Array(11).fill({ chassis: "Ford Transit 250", engine: "3.5L EcoBoost V6", body: "van", parts: "transit35", cls: "Type II Ambulance" }),
-  ...Array(3).fill({ chassis: "Ford E-450", engine: "6.8L V10 Gas", body: "box", parts: "e68", cls: "Type III Ambulance" }),
-  ...Array(15).fill({ chassis: "Ford E-450", engine: "7.3L V8 Gas", body: "box", parts: "e73", cls: "Type III Ambulance" }),
-];
-const SUP_TEMPLATES = [
-  ...Array(4).fill({ chassis: "Ford Explorer", engine: "3.3L V6", body: "suv", parts: "support", cls: "Supervisor / QRV" }),
-  ...Array(3).fill({ chassis: "Ford Expedition SSV", engine: "3.5L EcoBoost V6", body: "suv", parts: "support", cls: "Command Unit" }),
-  ...Array(4).fill({ chassis: "Ford F-250", engine: "7.3L V8 Gas", body: "pickup", parts: "e73", cls: "Support / Logistics" }),
-  ...Array(3).fill({ chassis: "Ford F-150", engine: "5.0L V8", body: "pickup", parts: "support", cls: "Support" }),
-  ...Array(2).fill({ chassis: "Ford Transit Connect", engine: "2.0L I4", body: "van", parts: "support", cls: "Supply Van" }),
-  ...Array(3).fill({ chassis: "Ford E-350 Box", engine: "7.3L V8 Gas", body: "box", parts: "e73", cls: "Equipment / Supply" }),
-];
-
-export function buildFleet() {
-  const r = rng(20260610);
-  const slots = [];
-  LOCATIONS.forEach((l) => { for (let i = 0; i < l.units; i++) slots.push(l.id); });
-  const templates = [...AMB_TEMPLATES, ...SUP_TEMPLATES];
-  // interleave so every location gets a mix
-  const order = templates.map((t, i) => ({ t, k: r() + (i < 31 ? 0 : 0.08) })).sort((a, b) => a.k - b.k).map((x) => x.t);
-  const today = new Date(2026, 5, 10);
-  let amb = 100, sup = 200;
-  return order.map((t, i) => {
-    const isAmb = t.cls.includes("Ambulance");
-    const unit = isAmb ? `M-${++amb}` : `S-${++sup}`;
-    const year = 2018 + Math.floor(r() * 8);
-    const miles = 18000 + Math.floor(r() * 150000);
-    const roll = r();
-    let status = "ok";
-    if (roll < 0.1) status = "overdue"; else if (roll < 0.26) status = "due";
-    else if (roll < 0.30) status = "oos"; else if (roll < 0.34) status = "contact";
-    const lastDays = status === "overdue" ? 38 + Math.floor(r() * 30) : status === "due" ? 22 + Math.floor(r() * 6) : Math.floor(r() * 20);
-    const last = new Date(today); last.setDate(last.getDate() - lastDays);
-    const next = new Date(last); next.setDate(next.getDate() + 30);
-    const drv = `${FIRST[Math.floor(r() * FIRST.length)]} ${LAST[Math.floor(r() * LAST.length)]}`;
-    const vin = `1FD${unit.replace("-", "")}${String(Math.floor(r() * 1e10)).padStart(11, "0")}`.slice(0, 17).toUpperCase();
-    // history
-    const hist = [];
-    for (let h = 0; h < 5; h++) {
-      const d = new Date(last); d.setMonth(d.getMonth() - h);
-      const m = Math.max(5000, miles - h * (900 + Math.floor(r() * 600)));
-      const airQ = (h % 3) === (i % 3);
-      hist.push({
-        date: d, miles: m, tech: h % 2 ? "D. Carter" : "M. Reyes",
-        items: ["Oil & filter", "Fluids checked", "Tires set to sidewall PSI", "Latches & hinges lubed", "Lights inspected", "Washer fluid topped", ...(airQ ? ["Engine air filter — date/mileage marked on housing (silver marker)"] : []), ...(airQ && t.parts.startsWith("transit") && h % 6 === 0 ? ["Cabin air filter"] : [])],
-        decal: new Date(d.getFullYear(), d.getMonth() + 1, d.getDate()),
-        note: h === 0 && status === "oos" ? "Found unable to respond — Fleet Manager notified immediately (918-637-0509)." : h === 1 && r() > 0.7 ? "Right rear tire showing inner-edge wear — monitor next visit." : null,
-      });
-    }
-    const invoices = hist.slice(0, 3).map((h2, k) => ({
-      id: `INV-2026-${String(1400 - i * 3 - k).padStart(4, "0")}`, date: h2.date,
-      desc: k === 0 && (i % 3 === 0) ? "Monthly service + engine air filter" : "Monthly mobile service",
-      amount: 89 + (t.parts === "e73" ? 24 : t.parts === "e68" ? 18 : 12) + (k === 0 && i % 3 === 0 ? 38 : 0),
-      status: k === 0 ? "Submitted" : "Paid", batch: `${locOf(slots[i]).name} batch`,
-    }));
-    const inspections = [
-      { date: new Date(2026, 2, 4 + (i % 20)), type: "Annual safety inspection", result: "Pass", brakes: `${6 + (i % 4)}/32 front · ${5 + (i % 5)}/32 rear`, tires: `${7 + (i % 5)}/32 avg` },
-      { date: new Date(2025, 8, 2 + (i % 20)), type: "Annual safety inspection", result: i % 9 === 0 ? "Pass w/ advisory" : "Pass", brakes: `${8 + (i % 3)}/32 front`, tires: `${8 + (i % 4)}/32 avg` },
-    ];
-    return { id: unit, unit, ...t, year, miles, vin, loc: slots[i], status, lastService: last, nextService: next, lastDays, driver: drv, slack: "@" + drv.toLowerCase().replace(" ", "."), hist, invoices, inspections, notes: [], airFilterDue: new Date(2026, 5 + ((i % 3)), 18), cabinFilterDue: t.parts.startsWith("transit") ? new Date(2026, 6 + (i % 6), 12) : null };
-  });
+/* Everything the screens show comes from Kinotic when the portal opens (see data.ts): the
+   stations, the service contract, parts specs, bulletins, the route cycle, the disposal log and
+   the fleet. setReferenceData is called once the data has loaded, before any screen renders. */
+let REF = null;
+let LOCATIONS = [], RFP = null, PARTS = {}, TSBS = [], SCHEDULE = [], DEQ_LOG = [];
+function setReferenceData(ref) {
+  REF = ref; LOCATIONS = ref.locations; RFP = ref.rfp; PARTS = ref.parts; TSBS = ref.tsbs; SCHEDULE = ref.schedule; DEQ_LOG = ref.deqLog;
+}
+const locOf = (id) => LOCATIONS.find((l) => l.id === id) || { id, name: id || "Unassigned", color: "#8c8576", cadence: "", miles: 0 };
+const pct = (part, whole) => (whole ? Math.round((part / whole) * 100) : 100);
+/** Visits per cycle (hub stations twice) and the miles driven to make them. */
+function cycleLoad(vehicles) {
+  const services = vehicles.length + vehicles.filter((v) => locOf(v.loc).hub).length;
+  const miles = LOCATIONS.reduce((sum, l) => sum + l.miles * (l.hub ? 2 : 1), 0);
+  return { services, miles };
+}
+/** What the mobile unit is doing today, from the route cycle. */
+function todaysRun() {
+  const d = SCHEDULE.flat().find((x) => x.day === REF.cycleDay);
+  if (!d || d.kind === "off") return { cls: "p-oos", text: "Mobile unit: off today" };
+  if (d.kind === "run") return { cls: "p-ok", text: `Mobile unit: on route — ${locOf(d.locId).name}` };
+  if (d.kind === "flex") return { cls: "p-due", text: `Mobile unit: ${d.loc}` };
+  return { cls: "p-contact", text: `Mobile unit: at the shop — ${d.loc}` };
 }
 
-const TSBS = [
-  { id: "TSB 23-2245", applies: ["Ford Transit 250"], title: "3.5L EcoBoost — cam phaser rattle on cold start", action: "Updated phaser kit + PCM reflash if noise confirmed", date: "2023-11" },
-  { id: "SSM 51877", applies: ["Ford Transit 250", "Ford Transit Connect"], title: "Sliding door latch intermittent ajar warning", action: "Clean/relube striker; replace latch if persists", date: "2024-06" },
-  { id: "TSB 24-2103", applies: ["Ford E-450", "Ford E-350 Box", "Ford F-250"], title: "7.3L V8 — oil pressure sensor weep at connector", action: "Replace sensor with revised part; inspect harness", date: "2024-03" },
-  { id: "TSB 21-2456", applies: ["Ford E-450"], title: "6.8L V10 — exhaust manifold stud corrosion (salt regions)", action: "Inspect at each service; torque check", date: "2021-09" },
-  { id: "SSM 50990", applies: ["Ford Explorer", "Ford Expedition SSV"], title: "Police/SSV idle-hours oil life — use severe schedule", action: "Service on engine-hours, not miles alone", date: "2023-02" },
-  { id: "TSB 25-2010", applies: ["Ford F-150"], title: "5.0L V8 — oil consumption monitor procedure", action: "Document consumption over 2 cycles before repair", date: "2025-01" },
-];
+/* ---------------- FORMAT ---------------- */
 
-const SCHEDULE = [
-  [
-    { day: 1, kind: "shop", chip: "Shop", loc: "Admin & Restock", det: "Stock oil/filters, print decals, prep routes." },
-    { day: 2, kind: "run", locId: "stfrancis", chip: "St. Francis", loc: "Tulsa — St. Francis", win: "5:00 PM – 11:30 PM", det: "8 units · 68 mi RT · evening low-demand" },
-    { day: 3, kind: "shop", chip: "Shop", loc: "Bob's Auto", det: "Regular shop day." },
-    { day: 4, kind: "run", locId: "sandsprings", chip: "Sand Spr.", loc: "Sand Springs + Cleveland", win: "3:30 PM – 10:00 PM", det: "5 + 4 units · 60 mi RT · paired near-base run" },
-    { day: 5, kind: "flex", chip: "Flex", loc: "Docs / Make-up", det: "Catch any unit unavailable Tue–Thu." },
-    { day: 6, kind: "run", locId: "owasso", chip: "Owasso #1", loc: "Owasso — Batch A", win: "8:00 PM → overnight", det: "~9 of 18 · 90 mi RT · hub staging" },
-    { day: 7, kind: "run", locId: "owasso", chip: "Owasso #1", loc: "Owasso — Finish", win: "Sun 7:00 AM – 2:00 PM", det: "~9 of 18 · complete hub batch" },
-  ],
-  [
-    { day: 8, kind: "shop", chip: "Shop", loc: "Admin / Bob's Auto", det: "Invoice Owasso batch, restock." },
-    { day: 9, kind: "shop", chip: "Shop", loc: "Bob's Auto", det: "Regular shop day." },
-    { day: 10, kind: "run", locId: "glenpool", chip: "Glenpool", loc: "Glenpool", win: "5:00 PM – 10:30 PM", det: "6 units · 90 mi RT · evening" },
-    { day: 11, kind: "run", locId: "vinita", chip: "Vinita", loc: "Vinita — Long Haul", win: "8:00 AM – 4:00 PM", det: "5 units · 170 mi RT · daytime trip NE" },
-    { day: 12, kind: "flex", chip: "Flex", loc: "Docs / Make-up", det: "Paperwork; shop work if clear." },
-    { day: 13, kind: "off" }, { day: 14, kind: "off" },
-  ],
-  [
-    { day: 15, kind: "shop", chip: "Shop", loc: "Admin / Bob's Auto", det: "Route prep, restock." },
-    { day: 16, kind: "run", locId: "cleora", chip: "Cleora", loc: "Cleora — Long Haul", win: "8:00 AM – 4:00 PM", det: "4 units · 195 mi RT · daytime (Grand Lake)" },
-    { day: 17, kind: "shop", chip: "Shop", loc: "Bob's Auto", det: "Regular shop day." },
-    { day: 18, kind: "flex", chip: "Quarterly", loc: "Air-Filter Sweep / Make-ups", win: "4:00 PM – 9:00 PM", det: "Engine air filters due (every 3 mo) + re-service missed units." },
-    { day: 19, kind: "flex", chip: "Flex", loc: "Docs", det: "Prep for Owasso #2." },
-    { day: 20, kind: "run", locId: "owasso", chip: "Owasso #2", loc: "Owasso — Batch A", win: "8:00 PM → overnight", det: "~9 of 18 · 90 mi RT" },
-    { day: 21, kind: "run", locId: "owasso", chip: "Owasso #2", loc: "Owasso — Finish", win: "Sun 7:00 AM – 2:00 PM", det: "~9 of 18 · complete batch" },
-  ],
-  [
-    { day: 22, kind: "flex", chip: "Make-up", loc: "Unavailable Units", win: "flexible", det: "Service ambulances that were out on their scheduled date." },
-    { day: 23, kind: "flex", chip: "Make-up", loc: "Overflow / Shop", det: "Finish stragglers; shop work if clear." },
-    { day: 24, kind: "shop", chip: "Cycle Close", loc: "Invoicing + DEQ Run", det: "Submit invoices; haul used oil/filters to recycler." },
-    { day: 25, kind: "shop", chip: "Shop", loc: "Bob's Auto", det: "Regular shop day." },
-    { day: 26, kind: "shop", chip: "Shop", loc: "Next-Cycle Prep", det: "Restock; confirm availability w/ Mercy." },
-    { day: 27, kind: "off" }, { day: 28, kind: "off" },
-  ],
-];
-
-export const SEED_USERS = [
-  { id: 1, name: "Jimmy Gramblin", email: "jimmy@bobsauto.us", role: "Admin", org: "Bob's Auto", active: true },
-  { id: 2, name: "Dale Carter", email: "dale@bobsauto.us", role: "Technician", org: "Bob's Auto", active: true },
-  { id: 3, name: "Miguel Reyes", email: "miguel@bobsauto.us", role: "Technician", org: "Bob's Auto", active: true },
-  { id: 4, name: "Kristofer DeMauro", email: "kdemauro@mercy-regional.com", role: "Customer (Mercy)", org: "Mercy Regional EMS", active: true },
-  { id: 5, name: "Pam Ostrander", email: "postrander@mercy-regional.com", role: "Customer (Mercy)", org: "Mercy Regional EMS", active: false },
-];
-
-const DEQ_LOG = [
-  { date: "May 24, 2026", oil: "112 gal", filters: "63 (drained/crushed)", hauler: "Cleveland Recycling & Oil — manifest #OK-26-0491", status: "Complete" },
-  { date: "Apr 26, 2026", oil: "104 gal", filters: "58", hauler: "Cleveland Recycling & Oil — manifest #OK-26-0407", status: "Complete" },
-  { date: "Mar 27, 2026", oil: "98 gal", filters: "61", hauler: "Cleveland Recycling & Oil — manifest #OK-26-0322", status: "Complete" },
-];
-
-export const fmt = (d) => d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-const fmtS = (d) => d.toLocaleDateString("en-US", { month: "2-digit", day: "2-digit", year: "2-digit" });
+export const fmt = (d) => (d ? d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "—");
+const fmtS = (d) => (d ? d.toLocaleDateString("en-US", { month: "2-digit", day: "2-digit", year: "2-digit" }) : "—");
 const money = (n) => "$" + n.toFixed(2);
 
 /* vehicle silhouettes */
@@ -374,7 +228,7 @@ const AMB_PHOTO = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAoHCA
 function StatusPill({ status, days }) {
   const m = STATUS_META[status];
   return (
-    <span className={`pill ${m.cls}`}><span className="dot" />{m.label}{status === "overdue" && days ? ` · ${days - 30}d` : ""}</span>
+    <span className={`pill ${m.cls}`}><span className="dot" />{m.label}{status === "overdue" && days ? ` · ${days - RFP.intervals.service}d` : ""}</span>
   );
 }
 
@@ -426,14 +280,9 @@ export function AuthShell({ children }) {
             Mercy Regional EMS<br />Fleet Maintenance
           </h1>
           <p style={{ color: "#c9d6e2", maxWidth: 420, fontSize: ".95rem" }}>
-            50 units · 7 Northeast Oklahoma stations · mobile service during low-demand hours.
+            Mobile service at your stations during low-demand hours.
             Live status, service timelines, invoices, and the monthly route calendar — in one place.
           </p>
-          <div style={{ display: "flex", gap: 22, marginTop: 22, fontFamily: "var(--mono)", fontSize: ".74rem", color: "#d8e2ec" }}>
-            <span><b style={{ color: "var(--gold)" }}>50</b> units</span>
-            <span><b style={{ color: "var(--gold)" }}>68</b> services / mo</span>
-            <span><b style={{ color: "var(--gold)" }}>7</b> stations</span>
-          </div>
         </div>
         <div style={{ position: "relative", zIndex: 1, fontSize: ".74rem", color: "#9fb2c2" }}>
           409 S C Ave, Cleveland OK 74020 · 918.358.3778 · jimmy@bobsauto.us
@@ -453,10 +302,13 @@ function Dashboard({ vehicles, setView, openVehicle, isCustomer }) {
   const overdue = vehicles.filter((v) => v.status === "overdue");
   const due = vehicles.filter((v) => v.status === "due");
   const oos = vehicles.filter((v) => v.status === "oos");
-  const okPct = Math.round(((vehicles.length - overdue.length - oos.length) / vehicles.length) * 100);
+  const okPct = pct(vehicles.length - overdue.length - oos.length, vehicles.length);
+  const ambulances = vehicles.filter((v) => v.cls.includes("Ambulance")).length;
+  const load = cycleLoad(vehicles);
+  const thisWeek = SCHEDULE[REF.currentWeek] || [];
   return (
     <div>
-      <div className="eyebrow">Mercy Regional EMS · {fmt(new Date(2026, 5, 10))}</div>
+      <div className="eyebrow">{RFP.customer} · {fmt(REF.today)}</div>
       <h1 style={{ fontSize: "1.7rem", margin: "4px 0 16px" }}>Fleet Dashboard</h1>
 
       {oos.length > 0 && (
@@ -472,11 +324,11 @@ function Dashboard({ vehicles, setView, openVehicle, isCustomer }) {
       )}
 
       <div className="kpis" style={{ marginBottom: 18 }}>
-        <div className="kpi"><div className="num">{vehicles.length}</div><div className="lbl">Fleet units</div><div className="sub">31 ambulances + 19 support</div></div>
+        <div className="kpi"><div className="num">{vehicles.length}</div><div className="lbl">Fleet units</div><div className="sub">{ambulances} ambulances + {vehicles.length - ambulances} support</div></div>
         <div className="kpi ok"><div className="num">{okPct}%</div><div className="lbl">Fleet ready</div><div className="sub">in service & current</div></div>
-        <div className="kpi warn"><div className="num">{due.length}</div><div className="lbl">Due soon</div><div className="sub">next 14 days</div></div>
-        <div className="kpi alert"><div className="num">{overdue.length}</div><div className="lbl">Overdue</div><div className="sub">past 30-day cycle</div></div>
-        <div className="kpi"><div className="num">68</div><div className="lbl">Services / mo</div><div className="sub">~73 hrs · ~830 mi</div></div>
+        <div className="kpi warn"><div className="num">{due.length}</div><div className="lbl">Due soon</div><div className="sub">within 8 days or requested</div></div>
+        <div className="kpi alert"><div className="num">{overdue.length}</div><div className="lbl">Overdue</div><div className="sub">past {RFP.intervals.service}-day cycle</div></div>
+        <div className="kpi"><div className="num">{load.services}</div><div className="lbl">Services / cycle</div><div className="sub">~{load.miles} mi of driving</div></div>
       </div>
 
       <div className="secgrid">
@@ -485,17 +337,17 @@ function Dashboard({ vehicles, setView, openVehicle, isCustomer }) {
             {LOCATIONS.map((l) => {
               const vs = vehicles.filter((v) => v.loc === l.id);
               const bad = vs.filter((v) => v.status === "overdue" || v.status === "oos").length;
-              const pct = Math.round(((vs.length - bad) / vs.length) * 100);
+              const ready = pct(vs.length - bad, vs.length);
               return (
                 <div key={l.id} style={{ marginBottom: 12 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", fontSize: ".82rem", marginBottom: 3 }}>
                     <span style={{ fontWeight: 700, color: "var(--navy)", fontFamily: "var(--display)" }}>
                       <span style={{ display: "inline-block", width: 9, height: 9, borderRadius: 2, background: l.color, marginRight: 7 }} />{l.name}
                     </span>
-                    <span className="mono" style={{ fontSize: ".72rem", color: "var(--muted)" }}>{vs.length} units · {pct}%</span>
+                    <span className="mono" style={{ fontSize: ".72rem", color: "var(--muted)" }}>{vs.length} units · {ready}%</span>
                   </div>
                   <div style={{ height: 7, background: "#efece4", borderRadius: 99 }}>
-                    <div style={{ width: pct + "%", height: "100%", borderRadius: 99, background: pct === 100 ? "var(--ok)" : pct >= 85 ? l.color : "var(--red)" }} />
+                    <div style={{ width: ready + "%", height: "100%", borderRadius: 99, background: ready === 100 ? "var(--ok)" : ready >= 85 ? l.color : "var(--red)" }} />
                   </div>
                 </div>
               );
@@ -506,7 +358,7 @@ function Dashboard({ vehicles, setView, openVehicle, isCustomer }) {
             <Section title="DEQ Disposal Log" right={<span className="pill p-ok"><span className="dot" />Compliant</span>}>
               {DEQ_LOG.map((d, i) => (
                 <div key={i} style={{ padding: "7px 0", borderBottom: i < DEQ_LOG.length - 1 ? "1px dashed #efece4" : "none", fontSize: ".8rem" }}>
-                  <b style={{ fontFamily: "var(--display)", color: "var(--navy)" }}>{d.date}</b> — {d.oil} oil · {d.filters} filters
+                  <b style={{ fontFamily: "var(--display)", color: "var(--navy)" }}>{fmt(d.date)}</b> — {d.oil} oil · {d.filters} filters
                   <div style={{ color: "var(--muted)", fontSize: ".72rem" }}>{d.hauler}</div>
                 </div>
               ))}
@@ -530,11 +382,11 @@ function Dashboard({ vehicles, setView, openVehicle, isCustomer }) {
               </tbody>
             </table>
           </Section>
-          <Section title="This week — route plan" right={<button className="btn btn-ghost btn-sm" onClick={() => setView("calendar")}>Calendar →</button>}>
+          <Section title={`This week — route plan (week ${REF.currentWeek + 1})`} right={<button className="btn btn-ghost btn-sm" onClick={() => setView("calendar")}>Calendar →</button>}>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 10 }}>
-              {SCHEDULE[1].filter((d) => d.kind !== "off").map((d) => (
-                <div key={d.day} className="card" style={{ padding: "10px 12px", borderTop: `3px solid ${d.locId ? locOf(d.locId).color : "#b0a890"}` }}>
-                  <div className="cdy mono" style={{ fontSize: ".62rem", color: "var(--muted)" }}>DAY {d.day}</div>
+              {thisWeek.filter((d) => d.kind !== "off").map((d) => (
+                <div key={d.day} className="card" style={{ padding: "10px 12px", borderTop: `3px solid ${d.locId ? locOf(d.locId).color : "#b0a890"}`, outline: d.day === REF.cycleDay ? "2px solid var(--navy)" : "none" }}>
+                  <div className="cdy mono" style={{ fontSize: ".62rem", color: "var(--muted)" }}>DAY {d.day}{d.day === REF.cycleDay ? " · TODAY" : ""}</div>
                   <div style={{ fontFamily: "var(--display)", fontWeight: 700, fontSize: ".84rem", color: "var(--navy)" }}>{d.loc}</div>
                   {d.win && <div className="mono" style={{ fontSize: ".66rem", color: "var(--red-dark)", fontWeight: 600 }}>{d.win}</div>}
                 </div>
@@ -561,7 +413,7 @@ function Fleet({ vehicles, openVehicle, toast }) {
     <div>
       <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "end", gap: 12, marginBottom: 14 }}>
         <div>
-          <div className="eyebrow">Mercy Regional EMS</div>
+          <div className="eyebrow">{RFP.customer}</div>
           <h1 style={{ fontSize: "1.7rem", margin: "4px 0 0" }}>Fleet — {list.length} of {vehicles.length} units</h1>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -610,10 +462,10 @@ function Fleet({ vehicles, openVehicle, toast }) {
                 <div>
                   <StatusPill status={v.status} days={v.lastDays} />
                   <div className="ssub" style={{ marginTop: 3 }}>
-                    {v.status === "overdue" ? `${v.lastDays - 30} days past cycle` : v.status === "due" ? `due ${fmtS(v.nextService)}` : v.status === "oos" ? "Fleet Manager notified" : v.status === "contact" ? `driver ${v.slack} unreachable` : `decal: next ${fmtS(v.nextService)}`}
+                    {v.status === "overdue" ? `${v.lastDays - RFP.intervals.service} days past cycle` : v.status === "due" ? (v.openRequests.length ? "service requested" : `due ${fmtS(v.nextService)}`) : v.status === "oos" ? "Fleet Manager notified" : v.status === "contact" ? `driver ${v.slack} unreachable` : `decal: next ${fmtS(v.nextService)}`}
                   </div>
                 </div>
-                <button className={`btn btn-sm ${m.btn}`} onClick={() => v.status === "contact" ? toast(`Contact update request sent for ${v.unit}`) : openVehicle(v, v.status !== "oos")}>{m.action}</button>
+                <button className={`btn btn-sm ${m.btn}`} onClick={() => openVehicle(v)}>{m.action}</button>
               </div>
             </div>
           );
@@ -626,12 +478,24 @@ function Fleet({ vehicles, openVehicle, toast }) {
 
 /* ---------------- VEHICLE DETAIL ---------------- */
 
-function VehicleDetail({ v, back, toast, requestService, addNote, isCustomer }) {
+const REQUEST_REASONS = [
+  "Standard monthly service (early)",
+  "Air filter — quarterly sweep",
+  "Concern: noise / leak / warning light",
+  "Tire issue",
+];
+
+function VehicleDetail({ v, back, toast, requestService, addNote, isCustomer, logService, setOutOfService, updateContact }) {
   const [tab, setTab] = useState("timeline");
   const [showReq, setShowReq] = useState(false);
+  const [reqReason, setReqReason] = useState(REQUEST_REASONS[0]);
   const [showOOS, setShowOOS] = useState(false);
+  const [oosReason, setOosReason] = useState("");
+  const [showLog, setShowLog] = useState(false);
+  const [showContact, setShowContact] = useState(false);
+  const [contact, setContact] = useState({ driver: v.driver, slack: v.slack });
   const [noteTxt, setNoteTxt] = useState("");
-  const parts = PARTS[v.parts];
+  const parts = PARTS[v.parts] || { oilFilter: "—", airFilter: "—", cabinFilter: null, oilQts: 0 };
   const myTsbs = TSBS.filter((t) => t.applies.some((a) => v.chassis.startsWith(a) || a === v.chassis));
 
   return (
@@ -648,18 +512,25 @@ function VehicleDetail({ v, back, toast, requestService, addNote, isCustomer }) 
             <span>{v.body === "box" ? "Modular box" : v.body === "van" ? "Van" : v.body === "suv" ? "SUV" : "Pickup"}</span>
             <span style={{ color: locOf(v.loc).color }}>{locOf(v.loc).name}</span>
           </div>
+          {v.outOfService && v.outOfServiceReason && (
+            <div className="card" style={{ background: "#fff7f7", borderColor: "#f3c9ca", padding: "9px 12px", marginBottom: 12, fontSize: ".84rem" }}><b>Out of service:</b> {v.outOfServiceReason}</div>
+          )}
           <div className="vp-rows">
             <div className="vp-row"><span>Last service date</span><b className="mono">{fmtS(v.lastService)}</b></div>
-            <div className="vp-row"><span>Next service due</span><b className="mono" style={v.status === "overdue" ? { color: "var(--red-dark)" } : null}>{fmtS(v.nextService)}{v.status === "overdue" ? ` · ${v.lastDays - 30}d overdue` : ""}</b></div>
+            <div className="vp-row"><span>Next service due</span><b className="mono" style={v.status === "overdue" ? { color: "var(--red-dark)" } : null}>{fmtS(v.nextService)}{v.status === "overdue" ? ` · ${v.lastDays - RFP.intervals.service}d overdue` : ""}</b></div>
             <div className="vp-row"><span>VIN</span><b className="mono" style={{ fontSize: ".78rem" }}>{v.vin}</b></div>
             <div className="vp-row"><span>Last usage reading</span><b className="mono">{v.miles.toLocaleString()} mi</b></div>
             <div className="vp-row"><span>Driver</span><b>{v.driver} <span className="mono" style={{ color: "var(--muted)", fontWeight: 500, fontSize: ".76rem" }}>{v.slack}</span></b></div>
             <div className="vp-row"><span>Status</span><StatusPill status={v.status} days={v.lastDays} /></div>
           </div>
           <div className="vp-actions">
+            {!isCustomer && <button className="btn btn-navy" onClick={() => setShowLog(true)}>Log service</button>}
             <button className="btn btn-red" onClick={() => setShowReq(true)}>Request service</button>
-            {!isCustomer && <button className="btn btn-navy" onClick={() => toast(`Decal printed: ${v.unit} — next service ${fmtS(v.nextService)} @ ${(v.miles + 5000).toLocaleString()} mi`)}>Print decal</button>}
-            <button className="btn btn-ghost" onClick={() => setShowOOS(true)} style={{ color: "var(--red-dark)", borderColor: "#f3c9ca" }}>Report out of service</button>
+            {!isCustomer && <button className="btn btn-ghost" onClick={() => toast(`Decal printed: ${v.unit} — next service ${fmtS(v.nextService)} @ ${(v.miles + 5000).toLocaleString()} mi`)}>Print decal</button>}
+            {v.driverContactIssue && <button className="btn btn-ghost" onClick={() => setShowContact(true)}>Update driver contact</button>}
+            {v.outOfService
+              ? <button className="btn btn-ghost" onClick={() => setOutOfService(v.id, false, "")} style={{ color: "var(--ok)" }}>Return to service</button>
+              : <button className="btn btn-ghost" onClick={() => setShowOOS(true)} style={{ color: "var(--red-dark)", borderColor: "#f3c9ca" }}>Report out of service</button>}
           </div>
         </div>
         <div className="vp-img">
@@ -681,7 +552,7 @@ function VehicleDetail({ v, back, toast, requestService, addNote, isCustomer }) 
             <SpecRow k="Class" v={v.cls} />
             <SpecRow k="Home station" v={locOf(v.loc).name} />
           </Section>
-          <Section title="Parts specs — per Mercy RFP">
+          <Section title={`Parts specs — per ${RFP.customer} contract`}>
             <SpecRow k="Oil filter" v={parts.oilFilter} monoV />
             <SpecRow k="Engine air filter" v={parts.airFilter} monoV />
             <SpecRow k="Cabin air filter" v={parts.cabinFilter || "N/A (E-Series)"} monoV />
@@ -696,8 +567,8 @@ function VehicleDetail({ v, back, toast, requestService, addNote, isCustomer }) 
           </Section>
           <Section title="Service times">
             <SpecRow k="Oil & filter" v="Every visit (monthly)" />
-            <SpecRow k="Engine air filter" v={"Quarterly · next " + fmtS(v.airFilterDue)} />
-            {v.cabinFilterDue && <SpecRow k="Cabin filter" v={"6 months · next " + fmtS(v.cabinFilterDue)} />}
+            <SpecRow k="Engine air filter" v={`Every ${RFP.intervals.air} days · next ${fmtS(v.airFilterDue)}`} />
+            {v.cabinFilterDue && <SpecRow k="Cabin filter" v={`Every ${RFP.intervals.cabin} days · next ${fmtS(v.cabinFilterDue)}`} />}
             <SpecRow k="Station window" v={locOf(v.loc).cadence} />
             <SpecRow k="Next service due" v={fmtS(v.nextService)} monoV />
           </Section>
@@ -707,7 +578,10 @@ function VehicleDetail({ v, back, toast, requestService, addNote, isCustomer }) 
                 <b style={{ fontFamily: "var(--display)", color: "var(--navy)" }}>{v.driver}</b>
                 <div className="mono" style={{ fontSize: ".76rem", color: "var(--muted)" }}>{v.slack} · #mercy-fleet</div>
               </div>
-              <button className="btn btn-navy btn-sm" onClick={() => toast(`Opening Slack DM with ${v.slack}…`)}>💬 Message</button>
+              <div style={{ display: "flex", gap: 6 }}>
+                <button className="btn btn-ghost btn-sm" onClick={() => setShowContact(true)}>Edit</button>
+                <button className="btn btn-navy btn-sm" onClick={() => toast(`Opening Slack DM with ${v.slack}…`)}>💬 Message</button>
+              </div>
             </div>
             <p style={{ fontSize: ".72rem", color: "var(--muted)", marginTop: 8 }}>Service reminders and "unit unavailable" replies post automatically to #mercy-fleet.</p>
           </Section>
@@ -728,10 +602,18 @@ function VehicleDetail({ v, back, toast, requestService, addNote, isCustomer }) 
                   <div className="tdate">SCHEDULED · {fmt(v.nextService)}</div>
                   <div className="twhat">Next mobile service — {locOf(v.loc).name}</div>
                   <div style={{ fontSize: ".8rem", color: "var(--muted)" }}>{locOf(v.loc).cadence}. Decal will be updated on the windshield.</div>
-                  <div className="chips">{RFP.services.slice(0, 4).map((s) => <span className="chip" key={s}>{s}</span>)}<span className="chip">+4 more</span></div>
+                  <div className="chips">{RFP.services.slice(0, 4).map((s) => <span className="chip" key={s}>{s}</span>)}{RFP.services.length > 4 && <span className="chip">+{RFP.services.length - 4} more</span>}</div>
                 </div>
+                {v.openRequests.map((q) => (
+                  <div className="tev next" key={q.id}>
+                    <div className="tdate">REQUESTED · {fmt(q.date)} · by {q.requestedBy}</div>
+                    <div className="twhat">{q.reason}</div>
+                    <div style={{ fontSize: ".8rem", color: "var(--muted)" }}>Open — completed by the next logged visit.</div>
+                  </div>
+                ))}
+                {v.hist.length === 0 && <p style={{ color: "var(--muted)", fontSize: ".85rem" }}>No visits logged yet.</p>}
                 {v.hist.map((h, i) => (
-                  <div className="tev" key={i}>
+                  <div className="tev" key={h.id || i}>
                     <div className="tdate">{fmt(h.date)} · {h.miles.toLocaleString()} mi · tech {h.tech}</div>
                     <div className="twhat">Mobile service completed</div>
                     <div className="chips">{h.items.map((it) => <span className="chip done" key={it}>✓ {it}</span>)}</div>
@@ -800,7 +682,7 @@ function VehicleDetail({ v, back, toast, requestService, addNote, isCustomer }) 
               </div>
               {v.notes.map((n, i) => (
                 <div key={i} style={{ padding: "9px 0", borderBottom: "1px dashed #efece4", fontSize: ".86rem" }}>
-                  <div className="mono" style={{ fontSize: ".7rem", color: "var(--muted)" }}>{n.when} · {n.who}</div>{n.text}
+                  <div className="mono" style={{ fontSize: ".7rem", color: "var(--muted)" }}>{fmt(n.when)} · {n.who}</div>{n.text}
                 </div>
               ))}
               {v.hist.filter((h) => h.note).map((h, i) => (
@@ -818,26 +700,71 @@ function VehicleDetail({ v, back, toast, requestService, addNote, isCustomer }) 
         <Modal title={`Request service — ${v.unit}`} onClose={() => setShowReq(false)}>
           <p style={{ fontSize: ".86rem", marginBottom: 12 }}>This adds {v.unit} to the next make-up window and pings the route plan. The driver ({v.slack}) gets a Slack heads-up.</p>
           <label className="lbl">What's needed?</label>
-          <select className="select" style={{ margin: "5px 0 12px" }} id="reqtype">
-            <option>Standard monthly service (early)</option>
-            <option>Air filter — quarterly sweep</option>
-            <option>Concern: noise / leak / warning light</option>
-            <option>Tire issue</option>
+          <select className="select" style={{ margin: "5px 0 12px" }} value={reqReason} onChange={(e) => setReqReason(e.target.value)}>
+            {REQUEST_REASONS.map((r) => <option key={r}>{r}</option>)}
           </select>
-          <button className="btn btn-red" style={{ width: "100%", justifyContent: "center" }} onClick={() => { requestService(v.id); setShowReq(false); }}>Submit request</button>
+          <button className="btn btn-red" style={{ width: "100%", justifyContent: "center" }} onClick={() => { requestService(v.id, reqReason); setShowReq(false); }}>Submit request</button>
         </Modal>
       )}
       {showOOS && (
         <Modal title={`Report ${v.unit} out of service`} onClose={() => setShowOOS(false)}>
           <div className="card" style={{ background: "#fff7f7", borderColor: "#f3c9ca", padding: "12px 14px", marginBottom: 14, fontSize: ".85rem" }}>
-            Per the Mercy RFP, units found damaged or unable to respond require <b>immediate notification</b> of the Fleet Manager:<br />
+            Per the {RFP.customer} contract, units found damaged or unable to respond require <b>immediate notification</b> of the Fleet Manager:<br />
             <b style={{ fontFamily: "var(--display)" }}>{RFP.fleetMgr.name} · {RFP.fleetMgr.phone}</b>
           </div>
-          <button className="btn btn-red" style={{ width: "100%", justifyContent: "center", marginBottom: 8 }} onClick={() => { toast(`Calling ${RFP.fleetMgr.phone} + alert logged for ${v.unit}`); setShowOOS(false); }}>📞 Call & log alert now</button>
-          <button className="btn btn-ghost" style={{ width: "100%", justifyContent: "center" }} onClick={() => { toast(`OOS alert sent to ${RFP.fleetMgr.email}`); setShowOOS(false); }}>Send email + Slack alert</button>
+          <label className="lbl">What's wrong?</label>
+          <input className="input" style={{ margin: "5px 0 14px" }} placeholder="e.g. Coolant leak — unit can't respond" value={oosReason} onChange={(e) => setOosReason(e.target.value)} />
+          <button className="btn btn-red" style={{ width: "100%", justifyContent: "center", marginBottom: 8 }} disabled={!oosReason.trim()} onClick={() => { setOutOfService(v.id, true, oosReason.trim()); setShowOOS(false); setOosReason(""); }}>Mark out of service</button>
+          <a className="btn btn-ghost" style={{ width: "100%", justifyContent: "center", textDecoration: "none" }} href={`tel:${RFP.fleetMgr.phone.replace(/[^0-9+]/g, "")}`}>📞 Call {RFP.fleetMgr.name}</a>
+        </Modal>
+      )}
+      {showLog && <LogServiceModal v={v} onClose={() => setShowLog(false)} onSave={(visit) => { logService(v, visit); setShowLog(false); }} />}
+      {showContact && (
+        <Modal title={`Driver contact — ${v.unit}`} onClose={() => setShowContact(false)}>
+          <label className="lbl">Driver</label>
+          <input className="input" style={{ margin: "5px 0 12px" }} value={contact.driver} onChange={(e) => setContact({ ...contact, driver: e.target.value })} />
+          <label className="lbl">Slack handle</label>
+          <input className="input" style={{ margin: "5px 0 16px" }} value={contact.slack} onChange={(e) => setContact({ ...contact, slack: e.target.value })} />
+          <button className="btn btn-red" style={{ width: "100%", justifyContent: "center" }} disabled={!contact.driver.trim()} onClick={() => { updateContact(v.id, contact.driver.trim(), contact.slack.trim()); setShowContact(false); }}>Save contact</button>
         </Modal>
       )}
     </div>
+  );
+}
+
+/** Records a completed visit; the checklist starts from the contract's service list. */
+function LogServiceModal({ v, onClose, onSave }) {
+  const airDue = v.airFilterDue && v.airFilterDue <= new Date(REF.today.getTime() + 14 * 86400000);
+  const cabinDue = v.cabinFilterDue && v.cabinFilterDue <= new Date(REF.today.getTime() + 14 * 86400000);
+  const base = RFP.services.filter((s) => !/air filter/i.test(s));
+  const [checked, setChecked] = useState(() => Object.fromEntries(base.map((s) => [s, true])));
+  const [air, setAir] = useState(!!airDue);
+  const [cabin, setCabin] = useState(!!cabinDue);
+  const [miles, setMiles] = useState(String(v.miles));
+  const [note, setNote] = useState("");
+  const milesNum = Number(miles);
+  const valid = Number.isFinite(milesNum) && milesNum >= v.miles;
+  return (
+    <Modal title={`Log service — ${v.unit}`} onClose={onClose}>
+      <label className="lbl">Odometer (mi)</label>
+      <input className="input mono" style={{ margin: "5px 0 4px" }} inputMode="numeric" value={miles} onChange={(e) => setMiles(e.target.value.replace(/[^0-9]/g, ""))} />
+      <div style={{ fontSize: ".72rem", color: valid ? "var(--muted)" : "var(--red-dark)", marginBottom: 12 }}>{valid ? `Last reading ${v.miles.toLocaleString()} mi` : `Enter at least ${v.miles.toLocaleString()} mi`}</div>
+      <label className="lbl">Completed</label>
+      <div style={{ display: "flex", flexDirection: "column", gap: 5, margin: "6px 0 12px", fontSize: ".85rem" }}>
+        {base.map((s) => (
+          <label key={s} style={{ display: "flex", gap: 8, alignItems: "center" }}><input type="checkbox" checked={!!checked[s]} onChange={(e) => setChecked({ ...checked, [s]: e.target.checked })} />{s}</label>
+        ))}
+        <label style={{ display: "flex", gap: 8, alignItems: "center" }}><input type="checkbox" checked={air} onChange={(e) => setAir(e.target.checked)} />Engine air filter {airDue ? <span className="pill p-due" style={{ fontSize: ".66rem" }}>due</span> : null}</label>
+        {v.cabinFilterDue && <label style={{ display: "flex", gap: 8, alignItems: "center" }}><input type="checkbox" checked={cabin} onChange={(e) => setCabin(e.target.checked)} />Cabin air filter {cabinDue ? <span className="pill p-due" style={{ fontSize: ".66rem" }}>due</span> : null}</label>}
+      </div>
+      <label className="lbl">Tech note (optional)</label>
+      <input className="input" style={{ margin: "5px 0 16px" }} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Anything the next visit should know" />
+      <button className="btn btn-red" style={{ width: "100%", justifyContent: "center" }} disabled={!valid} onClick={() => onSave({
+        miles: milesNum,
+        items: [...base.filter((s) => checked[s]), ...(air ? ["Engine air filter — date/mileage marked on housing (silver marker)"] : []), ...(cabin ? ["Cabin air filter"] : [])],
+        airFilterChanged: air, cabinFilterChanged: cabin, techNote: note.trim(),
+      })}>Save visit & invoice</button>
+    </Modal>
   );
 }
 
@@ -846,7 +773,7 @@ function VehicleDetail({ v, back, toast, requestService, addNote, isCustomer }) 
 function Locations({ vehicles, setView, setLocFilter }) {
   return (
     <div>
-      <div className="eyebrow">7 stations · Northeast Oklahoma</div>
+      <div className="eyebrow">{LOCATIONS.length} stations · {RFP.customer}</div>
       <h1 style={{ fontSize: "1.7rem", margin: "4px 0 16px" }}>Stations</h1>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(300px,1fr))", gap: 14 }}>
         {LOCATIONS.map((l) => {
@@ -880,19 +807,19 @@ function Locations({ vehicles, setView, setLocFilter }) {
 
 /* ---------------- CALENDAR ---------------- */
 
-function CalendarView() {
+function CalendarView({ vehicles }) {
+  const load = cycleLoad(vehicles);
   const kindColor = (d) => d.locId ? locOf(d.locId).color : d.kind === "shop" ? "#8c8576" : "#b0a890";
   return (
     <div>
       <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "end", gap: 10, marginBottom: 14 }}>
         <div>
-          <div className="eyebrow">4-week rolling cycle · Owasso 2× per month</div>
+          <div className="eyebrow">{SCHEDULE.length}-week rolling cycle · today is day {REF.cycleDay} of {REF.cycleDays}</div>
           <h1 style={{ fontSize: "1.7rem", margin: "4px 0 0" }}>Monthly Service Calendar</h1>
         </div>
         <div style={{ display: "flex", gap: 14, fontFamily: "var(--mono)", fontSize: ".72rem", color: "var(--muted)", flexWrap: "wrap" }}>
-          <span><b style={{ color: "var(--navy)" }}>68</b> unit-services/mo</span>
-          <span><b style={{ color: "var(--navy)" }}>~73</b> hrs labor+travel</span>
-          <span><b style={{ color: "var(--navy)" }}>~830</b> mi</span>
+          <span><b style={{ color: "var(--navy)" }}>{load.services}</b> unit-services / cycle</span>
+          <span><b style={{ color: "var(--navy)" }}>~{load.miles}</b> mi</span>
         </div>
       </div>
       <div className="calwrap">
@@ -902,10 +829,10 @@ function CalendarView() {
             <Fragment key={wi}>
               <div className="wklbl"><span className="w">Week</span><span className="n">{wi + 1}</span></div>
               {week.map((d) => d.kind === "off" ? (
-                <div className="ccell off" key={d.day}><div className="cdy">DAY {d.day}</div><div className="cloc" style={{ color: "var(--muted)" }}>Off</div></div>
+                <div className="ccell off" key={d.day} style={d.day === REF.cycleDay ? { outline: "2px solid var(--navy)" } : null}><div className="cdy">DAY {d.day}</div><div className="cloc" style={{ color: "var(--muted)" }}>Off</div></div>
               ) : (
-                <div className={`ccell ${d.kind === "shop" ? "shopday" : ""}`} key={d.day}>
-                  <div className="cdy">DAY {d.day}</div>
+                <div className={`ccell ${d.kind === "shop" ? "shopday" : ""}`} key={d.day} style={d.day === REF.cycleDay ? { outline: "2px solid var(--navy)" } : null}>
+                  <div className="cdy">DAY {d.day}{d.day === REF.cycleDay ? " · TODAY" : ""}</div>
                   <span className="lchip" style={{ background: kindColor(d) }}>{d.chip}</span>
                   <div className="cloc">{d.loc}</div>
                   {d.win && <div className="cwin">{d.win}</div>}
@@ -924,14 +851,11 @@ function CalendarView() {
               <span className="mono" style={{ color: "var(--muted)" }}>{l.miles ? l.miles + " mi" : "base"}</span>
             </div>
           ))}
-          <p style={{ fontSize: ".74rem", color: "var(--muted)", marginTop: 10 }}><b>Per-unit time:</b> ~30–45 min (oil + filter + tire/fluid/light check, hinge lube, washer fill, window decal). One tech ≈ 10–16 units per shift.</p>
+          {RFP.perUnitTimeNote && <p style={{ fontSize: ".74rem", color: "var(--muted)", marginTop: 10 }}><b>Per-unit time:</b> {RFP.perUnitTimeNote}</p>}
         </Section>
         <Section title="How this schedule runs">
           <ul style={{ paddingLeft: 18, fontSize: ".84rem", display: "flex", flexDirection: "column", gap: 7 }}>
-            <li><b>Owasso anchors the month</b> — two Sat-night/Sun batches per the RFP; 18 units split across the weekend.</li>
-            <li><b>Near sites run weeknights</b> (Tulsa, Sand Springs, Glenpool); <b>far rural sites are daytime hauls</b> (Vinita, Cleora).</li>
-            <li><b>Week 4 stays light</b> — it absorbs units that were out on their scheduled date, plus invoicing and the DEQ used-oil run.</li>
-            <li><b>Quarterly:</b> engine air filters (date/mileage in silver marker). <b>Semiannual:</b> Transit cabin filters.</li>
+            {RFP.scheduleNotes.map((n) => <li key={n}>{n}</li>)}
           </ul>
         </Section>
       </div>
@@ -951,10 +875,13 @@ function Invoices({ vehicles, toast }) {
     }));
     return Object.values(byBatch);
   }, [vehicles]);
-  const allInv = useMemo(() => vehicles.flatMap((v) => v.invoices.map((i) => ({ ...i, unit: v.unit }))).sort((a, b) => b.date - a.date).slice(0, 18), [vehicles]);
+  const allInv = useMemo(() => vehicles.flatMap((v) => v.invoices.map((i) => ({ ...i, unit: v.unit }))).sort((a, b) => b.date - a.date).slice(0, 25), [vehicles]);
+  const submitted = allInv.filter((i) => i.status !== "Paid");
+  const mailto = `mailto:${RFP.fleetMgr.email}?subject=${encodeURIComponent(`${RFP.provider.name} invoices — cycle ending ${fmt(REF.today)}`)}&body=${encodeURIComponent(
+    `${submitted.length} invoices, ${money(submitted.reduce((t, i) => t + i.amount, 0))} total:\n\n` + submitted.map((i) => `${i.id}  ${i.unit}  ${fmtS(i.date)}  ${money(i.amount)}`).join("\n"))}`;
   return (
     <div>
-      <div className="eyebrow">Batched by station, per RFP billing terms</div>
+      <div className="eyebrow">Batched by station, per {RFP.customer} billing terms</div>
       <h1 style={{ fontSize: "1.7rem", margin: "4px 0 16px" }}>Invoices</h1>
       <div className="kpis" style={{ marginBottom: 18 }}>
         {rows.map((r) => (
@@ -965,11 +892,11 @@ function Invoices({ vehicles, toast }) {
           </div>
         ))}
       </div>
-      <Section title="Recent invoices" right={<button className="btn btn-red btn-sm" onClick={() => toast("Cycle invoices exported & emailed to kdemauro@mercy-regional.com")}>Submit cycle to Mercy</button>} pad={false}>
+      <Section title="Recent invoices" right={<a className="btn btn-red btn-sm" style={{ textDecoration: "none" }} href={mailto}>Email open invoices to {RFP.fleetMgr.name.split(" ")[0]}</a>} pad={false}>
         <table className="tbl">
           <thead><tr><th>Invoice</th><th>Unit</th><th>Date</th><th>Description</th><th>Amount</th><th>Status</th></tr></thead>
           <tbody>{allInv.map((i) => (
-            <tr key={i.id + i.unit}>
+            <tr key={i.rowId}>
               <td className="mono" style={{ fontWeight: 600 }}>{i.id}</td>
               <td><b style={{ fontFamily: "var(--display)", color: "var(--navy)" }}>{i.unit}</b></td>
               <td className="mono">{fmtS(i.date)}</td><td>{i.desc}</td>
@@ -1068,8 +995,8 @@ const ROLES = ["Admin", "Technician", "Customer (Mercy)"];
 export function Portal({ account, onSignOut }) {
   const [users, setUsersState] = useState([]);
   const [vehicles, setVehicles] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
+  const [ready, setReady] = useState(false);
+  const [state, setState] = useState("loading"); // loading | ready | empty | error
   const [viewAs, setViewAs] = useState(null);
   const [view, setView] = useState("dash");
   const [sel, setSel] = useState(null);
@@ -1081,31 +1008,46 @@ export function Portal({ account, onSignOut }) {
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3600);
   };
 
-  const load = async () => {
-    setLoading(true);
-    setLoadError("");
+  /** Loads everything; `quiet` keeps the current screen up while it reloads after a change. */
+  const load = async (quiet = false) => {
+    if (!quiet) setState("loading");
     try {
-      const { fleet, users: staff } = await loadPortal(buildFleet, SEED_USERS);
+      const { ref, fleet, users: staff } = await loadPortal();
       let list = staff;
       // The first time someone signs in, add them to the Users list
       if (!list.some((u) => u.id === staffId(account.email))) {
-        const added = await saveStaff({ id: "", name: account.name, email: account.email, role: "Admin", org: "Bob's Auto", active: true });
+        const added = await saveStaff({ id: "", name: account.name, email: account.email, role: "Admin", org: "Bob’s Auto", active: true });
         list = [...list, added];
       }
-      setVehicles(fleet);
       setUsersState(list);
+      if (!ref) { setState("empty"); return; }
+      setReferenceData(ref);
+      setVehicles(fleet);
+      setReady(true);
+      setState("ready");
     } catch (e) {
       console.error("Could not load the fleet", e);
-      setLoadError("We couldn't load the fleet. Check your connection and try again.");
-    } finally {
-      setLoading(false);
+      if (!quiet) setState("error");
+      else toast("Couldn't refresh the fleet. Reload the page to see the latest.");
     }
   };
   useEffect(() => { load(); }, []);
 
   const mine = users.find((u) => u.id === staffId(account.email));
-  const me = { name: mine?.name || account.name, email: account.email, role: viewAs || mine?.role || "Admin", org: mine?.org || "Bob's Auto" };
+  const me = { name: mine?.name || account.name, email: account.email, role: viewAs || mine?.role || "Admin", org: mine?.org || "Bob’s Auto" };
   const isCustomer = me.role === "Customer (Mercy)";
+
+  /** Runs a change, then reloads so every screen shows what was saved. */
+  const change = async (work, done, failed) => {
+    try {
+      await work();
+      await load(true);
+      if (done) toast(done);
+    } catch (e) {
+      console.error(failed, e);
+      toast(`${failed} Try again.`);
+    }
+  };
 
   // Users page edits: save every row that changed, then show what was saved
   const setUsers = async (next) => {
@@ -1126,43 +1068,33 @@ export function Portal({ account, onSignOut }) {
     }
   };
 
+  const unitOf = (id) => vehicles.find((x) => x.id === id);
   const openVehicle = (v) => { setSel(v.id); setView("vehicle"); };
-  const requestService = async (id) => {
-    const v = vehicles.find((x) => x.id === id);
-    const status = v.status === "ok" ? "due" : v.status;
-    setVehicles((vs) => vs.map((x) => x.id === id ? { ...x, status } : x));
-    try {
-      await updateVehicle(id, { status });
-      toast(`Service request logged for ${v.unit} — added to make-up window; ${v.slack} pinged on Slack`);
-    } catch (e) {
-      console.error("Could not save the service request", e);
-      setVehicles((vs) => vs.map((x) => x.id === id ? { ...x, status: v.status } : x));
-      toast("The service request didn't save. Try again.");
-    }
-  };
-  const addNote = async (id, text) => {
-    const v = vehicles.find((x) => x.id === id);
-    const notes = [{ text, who: me.name, when: fmt(new Date()) }, ...v.notes];
-    setVehicles((vs) => vs.map((x) => x.id === id ? { ...x, notes } : x));
-    try {
-      await updateVehicle(id, { notes });
-      toast("Note added");
-    } catch (e) {
-      console.error("Could not save the note", e);
-      setVehicles((vs) => vs.map((x) => x.id === id ? { ...x, notes: v.notes } : x));
-      toast("The note didn't save. Try again.");
-    }
-  };
+  const requestService = (id, reason) => change(() => saveRequest(id, reason, me.name),
+    `Service request logged for ${unitOf(id).unit} — added to the make-up window`, "The service request didn't save.");
+  const addNote = (id, text) => change(() => saveNote(id, text, me.name), "Note added", "The note didn't save.");
+  const logService = (v, visit) => change(() => saveService(v, REF, { ...visit, technician: me.name }),
+    `Visit logged for ${v.unit} and invoiced`, "The visit didn't save.");
+  const setOutOfService = (id, out, reason) => change(() => updateVehicle(id, { outOfService: out, outOfServiceReason: reason }),
+    out ? `${unitOf(id).unit} marked out of service — call ${RFP.fleetMgr.name} now` : `${unitOf(id).unit} is back in service`, "That status change didn't save.");
+  const updateContact = (id, driver, slack) => change(() => updateVehicle(id, { driver, slack, driverContactIssue: false }),
+    `Driver contact updated for ${unitOf(id).unit}`, "The contact didn't save.");
 
-  if (loading || loadError) {
+  if (state !== "ready" || !ready) {
+    const msg = {
+      loading: { eyebrow: "Loading", title: "Loading the fleet…" },
+      error: { eyebrow: "Something went wrong", title: "Fleet unavailable", body: "We couldn't load the fleet. Check your connection and try again.", retry: true },
+      empty: { eyebrow: "Almost there", title: "No fleet yet", body: "The fleet data hasn't been loaded. Try again in a few minutes.", retry: true },
+    }[state];
     return (
       <AuthShell>
-        <div className="eyebrow">{loadError ? "Something went wrong" : "Loading"}</div>
-        <h2 style={{ fontSize: "1.5rem", margin: "6px 0 18px" }}>{loadError ? "Fleet unavailable" : "Loading the fleet…"}</h2>
-        {loadError && (
+        <div className="eyebrow">{msg.eyebrow}</div>
+        <h2 style={{ fontSize: "1.5rem", margin: "6px 0 18px" }}>{msg.title}</h2>
+        {msg.body && (
           <div className="card" style={{ padding: 20 }}>
-            <p style={{ marginBottom: 14 }}>{loadError}</p>
-            <button className="btn btn-red" style={{ width: "100%", justifyContent: "center" }} onClick={load}>Try again</button>
+            <p style={{ marginBottom: 14 }}>{msg.body}</p>
+            <button className="btn btn-red" style={{ width: "100%", justifyContent: "center" }} onClick={() => load()}>Try again</button>
+            <button className="btn btn-ghost" style={{ width: "100%", justifyContent: "center", marginTop: 8 }} onClick={onSignOut}>Sign out</button>
           </div>
         )}
       </AuthShell>
@@ -1185,6 +1117,7 @@ export function Portal({ account, onSignOut }) {
   const selV = vehicles.find((v) => v.id === sel);
   const nav = NAV.filter((n) => !n.admin || me.role === "Admin");
   const viewName = view === "users" && me.role !== "Admin" ? "dash" : view;
+  const run = todaysRun();
 
   return (
     <div className="ba-app">
@@ -1193,7 +1126,7 @@ export function Portal({ account, onSignOut }) {
         <aside className="side">
           <div className="brandbox">
             <div className="bname">BOB'S <span>AUTO</span></div>
-            <div className="btag">Mercy EMS Fleet Portal</div>
+            <div className="btag">{RFP.customer} Fleet Portal</div>
           </div>
           <nav className="navlist">
             {nav.map((n) => (
@@ -1218,24 +1151,24 @@ export function Portal({ account, onSignOut }) {
         <div className="main">
           <div className="topbar">
             <div style={{ fontSize: ".82rem", color: "var(--muted)" }}>
-              <b style={{ color: "var(--navy)", fontFamily: "var(--display)" }}>Mercy Regional EMS</b> · {vehicles.length} units · 7 stations · cycle day 12 of 28
+              <b style={{ color: "var(--navy)", fontFamily: "var(--display)" }}>{RFP.customer}</b> · {vehicles.length} units · {LOCATIONS.length} stations · cycle day {REF.cycleDay} of {REF.cycleDays}
             </div>
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-              <span className="pill p-ok"><span className="dot" />Mobile unit: on route — Glenpool</span>
-              <a href="tel:9183583778" className="btn btn-red btn-sm" style={{ textDecoration: "none" }}>📞 918.358.3778</a>
+              <span className={`pill ${run.cls}`}><span className="dot" />{run.text}</span>
+              <a href={`tel:${RFP.provider.phone.replace(/[^0-9+]/g, "")}`} className="btn btn-red btn-sm" style={{ textDecoration: "none" }}>📞 {RFP.provider.phone}</a>
             </div>
           </div>
           <div className="content">
             {viewName === "dash" && <Dashboard vehicles={vehicles} setView={setView} openVehicle={openVehicle} isCustomer={isCustomer} />}
             {viewName === "fleet" && <Fleet vehicles={vehicles} openVehicle={openVehicle} toast={toast} />}
-            {viewName === "vehicle" && selV && <VehicleDetail v={selV} back={() => setView("fleet")} toast={toast} requestService={requestService} addNote={addNote} isCustomer={isCustomer} />}
+            {viewName === "vehicle" && selV && <VehicleDetail key={selV.id} v={selV} back={() => setView("fleet")} toast={toast} requestService={requestService} addNote={addNote} isCustomer={isCustomer} logService={logService} setOutOfService={setOutOfService} updateContact={updateContact} />}
             {viewName === "locations" && <Locations vehicles={vehicles} setView={setView} setLocFilter={() => {}} />}
-            {viewName === "calendar" && <CalendarView />}
+            {viewName === "calendar" && <CalendarView vehicles={vehicles} />}
             {viewName === "invoices" && <Invoices vehicles={vehicles} toast={toast} />}
             {viewName === "users" && <Users users={users} setUsers={setUsers} toast={toast} />}
           </div>
           <div style={{ marginTop: "auto", padding: "14px 26px", borderTop: "1px solid var(--line)", fontSize: ".72rem", color: "var(--muted)", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 6 }}>
-            <span>Bob's Auto · Mobile Fleet Division · 409 S C Ave, Cleveland OK 74020 · Est. 1976</span>
+            <span>{RFP.provider.name} · Mobile Fleet Division · {RFP.provider.address}</span>
             <span>Contract contact: {RFP.fleetMgr.name} · {RFP.fleetMgr.phone}</span>
           </div>
         </div>

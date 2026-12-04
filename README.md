@@ -148,6 +148,21 @@ client libraries and produces a binary that crashes on startup.
 | `bun run type-check`  | Type check every package in the workspace                 |
 | `bun run build`       | Build all packages with bunup                             |
 | `bun run dev`         | Build all packages in watch mode                          |
+| `bun run test-data`   | Regenerate `migrations/V1__test_data.sql` (see below)     |
 
 `build` and `dev` need each package to have an entry point that bunup can find
 (for example `packages/domain/index.ts`) before they produce any output.
+
+## Test data
+
+`migrations/V1__test_data.sql` loads a sample Mercy Regional EMS fleet: the service contract,
+7 stations, parts specs, bulletins, the 28-day route cycle, staff, 50 vehicles with six months
+of service records, invoices, inspections, notes, open service requests and the DEQ disposal
+log. The deployment runs it once, after publishing the entities.
+
+It is written by `scripts/generate-test-data.ts`, with dates relative to the day it runs
+(`bun run test-data 2026-12-03` pins the day). A vehicle's status and due dates are worked
+out from its service records and today's date, so the fleet drifts toward overdue as the
+data ages. A migration never runs twice: to load fresh data, write it to a new version
+(`bun scripts/generate-test-data.ts --out migrations/V2__fresh_test_data.sql`) and add
+`DELETE` statements for the rows it replaces at the top.

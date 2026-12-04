@@ -1,44 +1,8 @@
-import { DateTime, Entity, Id, MultiTenancyType, NotNull, Text } from '@kinotic-ai/persistence'
-
-/** One monthly visit in a vehicle's service history. Dates are ISO-8601 strings. */
-export class ServiceVisit {
-    date: string = ''
-    miles: number = 0
-    tech: string = ''
-    items: string[] = []
-    decal: string = ''
-    note?: string
-}
-
-/** An invoice for a vehicle's service, batched by station. */
-export class VehicleInvoice {
-    id: string = ''
-    date: string = ''
-    desc: string = ''
-    amount: number = 0
-    status: string = ''
-    batch: string = ''
-}
-
-/** An annual safety inspection report. */
-export class Inspection {
-    date: string = ''
-    type: string = ''
-    result: string = ''
-    brakes: string = ''
-    tires: string = ''
-}
-
-/** A note a technician or customer added to a vehicle. */
-export class VehicleNote {
-    text: string = ''
-    who: string = ''
-    when: string = ''
-}
+import { Entity, Id, MultiTenancyType, NotNull, Text } from '@kinotic-ai/persistence'
 
 /**
- * A unit of the Mercy Regional EMS fleet. Every signed-in user sees the same fleet,
- * so the entity is not tenant-scoped. The id is the unit number (M-101, S-201, …).
+ * A unit of the Mercy Regional EMS fleet. The id is the unit number (M-101, S-201, …).
+ * Its service status and due dates are worked out from its ServiceRecords, not stored.
  */
 @Entity(MultiTenancyType.NONE)
 export class Vehicle {
@@ -54,39 +18,23 @@ export class Vehicle {
     engine: string = ''
     /** Silhouette drawn for the unit: van, box, suv or pickup. */
     body: string = ''
-    /** Key of the parts spec the unit takes. */
-    parts: string = ''
     /** Vehicle class, such as Type III Ambulance. */
-    cls: string = ''
+    vehicleClass: string = ''
     year: number = 0
+    /** Last odometer reading. */
     miles: number = 0
     vin: string = ''
-    /** Station id the unit is based at. */
-    loc: string = ''
-    /** ok, due, overdue, oos or contact. */
-    status: string = 'ok'
-
-    @DateTime
-    lastService: string = ''
-
-    @DateTime
-    nextService: string = ''
-
-    lastDays: number = 0
+    /** Id of the Station the unit is based at. */
+    stationId: string = ''
+    /** Id of the PartsSpec the unit takes. */
+    partsSpecId: string = ''
 
     @Text
     driver: string = ''
-
     slack: string = ''
+    /** The driver could not be reached to schedule service. */
+    driverContactIssue: boolean = false
 
-    @DateTime
-    airFilterDue: string = ''
-
-    @DateTime
-    cabinFilterDue?: string
-
-    hist: ServiceVisit[] = []
-    invoices: VehicleInvoice[] = []
-    inspections: Inspection[] = []
-    notes: VehicleNote[] = []
+    outOfService: boolean = false
+    outOfServiceReason: string = ''
 }

@@ -44,87 +44,17 @@ export class BaseVehicleRepository extends EntityRepository<Vehicle> {
       ret.chassis = entity.chassis
       ret.engine = entity.engine
       ret.body = entity.body
-      ret.parts = entity.parts
-      ret.cls = entity.cls
+      ret.vehicleClass = entity.vehicleClass
       ret.year = entity.year
       ret.miles = entity.miles
       ret.vin = entity.vin
-      ret.loc = entity.loc
-      ret.status = entity.status
-      ret.lastService = entity.lastService
-      ret.nextService = entity.nextService
-      ret.lastDays = entity.lastDays
+      ret.stationId = entity.stationId
+      ret.partsSpecId = entity.partsSpecId
       ret.driver = entity.driver
       ret.slack = entity.slack
-      ret.airFilterDue = entity.airFilterDue
-      ret.cabinFilterDue = entity.cabinFilterDue
-      if (entity.hist) {
-        ret.hist = []
-        for (let entityHistItem of entity.hist) {
-          let retHistValue: any
-          if (entityHistItem) {
-            retHistValue = (retHistValue ? retHistValue : {})
-            retHistValue.date = entityHistItem.date
-            retHistValue.miles = entityHistItem.miles
-            retHistValue.tech = entityHistItem.tech
-            if (entityHistItem.items) {
-              retHistValue.items = []
-              for (let entityHistItemItemsItem of entityHistItem.items) {
-                let retHistValueItemsValue: any
-                retHistValueItemsValue = entityHistItemItemsItem
-                retHistValue.items.push(retHistValueItemsValue)
-              }
-            }
-            retHistValue.decal = entityHistItem.decal
-            retHistValue.note = entityHistItem.note
-          }
-          ret.hist.push(retHistValue)
-        }
-      }
-      if (entity.invoices) {
-        ret.invoices = []
-        for (let entityInvoicesItem of entity.invoices) {
-          let retInvoicesValue: any
-          if (entityInvoicesItem) {
-            retInvoicesValue = (retInvoicesValue ? retInvoicesValue : {})
-            retInvoicesValue.id = entityInvoicesItem.id
-            retInvoicesValue.date = entityInvoicesItem.date
-            retInvoicesValue.desc = entityInvoicesItem.desc
-            retInvoicesValue.amount = entityInvoicesItem.amount
-            retInvoicesValue.status = entityInvoicesItem.status
-            retInvoicesValue.batch = entityInvoicesItem.batch
-          }
-          ret.invoices.push(retInvoicesValue)
-        }
-      }
-      if (entity.inspections) {
-        ret.inspections = []
-        for (let entityInspectionsItem of entity.inspections) {
-          let retInspectionsValue: any
-          if (entityInspectionsItem) {
-            retInspectionsValue = (retInspectionsValue ? retInspectionsValue : {})
-            retInspectionsValue.date = entityInspectionsItem.date
-            retInspectionsValue.type = entityInspectionsItem.type
-            retInspectionsValue.result = entityInspectionsItem.result
-            retInspectionsValue.brakes = entityInspectionsItem.brakes
-            retInspectionsValue.tires = entityInspectionsItem.tires
-          }
-          ret.inspections.push(retInspectionsValue)
-        }
-      }
-      if (entity.notes) {
-        ret.notes = []
-        for (let entityNotesItem of entity.notes) {
-          let retNotesValue: any
-          if (entityNotesItem) {
-            retNotesValue = (retNotesValue ? retNotesValue : {})
-            retNotesValue.text = entityNotesItem.text
-            retNotesValue.who = entityNotesItem.who
-            retNotesValue.when = entityNotesItem.when
-          }
-          ret.notes.push(retNotesValue)
-        }
-      }
+      ret.driverContactIssue = entity.driverContactIssue
+      ret.outOfService = entity.outOfService
+      ret.outOfServiceReason = entity.outOfServiceReason
     }
 
     return ret
