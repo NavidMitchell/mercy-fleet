@@ -1,6 +1,5 @@
 import { Pageable } from '@kinotic-ai/core'
 import {
-    CONTRACT_ID,
     BulletinRepository,
     DisposalRecordRepository,
     FleetNoteRepository,
@@ -19,6 +18,7 @@ import {
     type ServiceContract,
     type ServiceRecord,
     type ServiceRequest,
+    type StaffMember,
     type Vehicle
 } from '@mercy-fleet/domain'
 
@@ -38,7 +38,8 @@ const repos = {
     vehicles: new VehicleRepository()
 }
 
-export { CONTRACT_ID }
+/** The one contract the portal serves. */
+export const CONTRACT_ID = 'mercy-regional-ems'
 
 const DAY = 86_400_000
 const toDate = (iso?: string | null) => (iso ? new Date(iso) : null)
@@ -187,3 +188,70 @@ export async function loadPortal() {
 }
 
 export const staffId = (email: string) => email.trim().toLowerCase()
+
+/** A change the person can fix, with a message to show them as it is. */
+export class InputError extends Error {}
+
+/** What to tell the person when a change failed. `failed` says what did not happen, such as "The note didn't save." */
+export const failureMessage = (e: unknown, failed: string) =>
+    e instanceof InputError ? e.message : `${failed} Try again.`
+
+export type StaffInput = Omit<StaffMember, 'id'>
+
+/**
+ * Saves a staff member, whose id is their email. `previousId` is their row before an email
+ * change, removed once the new one is saved, or null for someone new.
+ */
+export async function saveStaff(user: StaffInput, previousId: string | null): Promise<StaffMember> {
+    const email = user.email.trim()
+    const id = staffId(email)
+    if (id !== previousId && await repos.staff.findById(id)) throw new InputError(`${email} is already on the Users list. Use a different email.`)
+    const saved = await repos.staff.save({ ...user, email, id })
+    if (previousId && previousId !== id) await repos.staff.deleteById(previousId)
+    return saved
+}
+
+/** The vehicle fields the portal edits. */
+export type VehicleChanges = Partial<Pick<Vehicle, 'driver' | 'slack' | 'driverContactIssue' | 'outOfService' | 'outOfServiceReason'>>
+
+export async function updateVehicle(id: string, changes: VehicleChanges): Promise<void> {
+    await repos.vehicles.update({ id, ...changes } as Vehicle)
+}
+
+export async function addNote(vehicleId: string, message: string, author: string): Promise<void> {
+    await repos.notes.save({ id: null, vehicleId, message, author, createdAt: new Date().toISOString() })
+}
+
+export async function requestService(vehicleId: string, reason: string, requestedBy: string): Promise<void> {
+    await repos.requests.save({ id: null, vehicleId, reason, requestedBy, requestedAt: new Date().toISOString(), status: 'Open' })
+}
+
+export interface VisitInput {
+    miles: number
+    technician: string
+    items: string[]
+    airFilterChanged: boolean
+    cabinFilterChanged: boolean
+    techNote: string
+}
+
+/**
+ * Logs a completed visit: the service record, its invoice, the new odometer reading, and the
+ * vehicle's open requests marked completed.
+ */
+export async function logService(v: PortalVehicle, ref: ReferenceData, visit: VisitInput): Promise<void> {
+    const now = new Date().toISOString()
+    const record = await repos.records.save({ id: null, vehicleId: v.id, servicedAt: now, ...visit })
+    const rate = ref.parts[v.partsSpecId]?.rate ?? 0
+    await repos.invoices.save({
+        id: null,
+        invoiceNumber: `INV-${new Date().getFullYear()}-${Date.now().toString(36).slice(-5).toUpperCase()}`,
+        vehicleId: v.id, stationId: v.stationId, serviceRecordId: record.id ?? '', issuedAt: now,
+        description: visit.airFilterChanged ? 'Monthly service + engine air filter' : 'Monthly mobile service',
+        amount: rate + (visit.airFilterChanged ? ref.rfp.airFilterCharge : 0),
+        status: 'Submitted'
+    })
+    await repos.vehicles.update({ id: v.id, miles: Math.max(v.miles, visit.miles) } as Vehicle)
+    // Only stored fields go back: the mapping rejects fields it does not know
+    for (const q of v.openRequests) await repos.requests.update({ id: q.id, status: 'Completed' } as ServiceRequest)
+}

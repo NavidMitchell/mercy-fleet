@@ -1,6 +1,5 @@
 import { useState, useMemo, useEffect, Fragment } from "react";
-import { loadPortal, staffId } from "./data";
-import { failureMessage, failureReason, fleetOps, isChaos } from "./fleetOps";
+import { addNote as saveNote, failureMessage, loadPortal, logService as saveService, requestService as saveRequest, saveStaff, staffId, updateVehicle } from "./data";
 
 /* ============================================================
    BOB'S AUTO — Mercy Regional EMS Fleet Portal
@@ -134,10 +133,6 @@ export const CSS = `
 .toast{background:var(--navy);color:#fff;border-left:4px solid var(--red);border-radius:7px;padding:11px 16px;font-size:.86rem;box-shadow:0 10px 30px -10px rgba(0,0,0,.4);max-width:340px;font-weight:600}
 .toast.err{background:#5c1416;border-left-color:var(--gold)}
 .btn:disabled{opacity:.55;cursor:not-allowed}
-.range{width:100%;accent-color:var(--red);margin:8px 0 2px}
-.chaos-on{background:#fdeaea;color:#b01e21;border:0;cursor:pointer;font-family:inherit}
-.probe-dots{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
-.probe-dot{width:26px;height:26px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:.62rem;font-weight:700;color:#fff}
 .secgrid{display:grid;grid-template-columns:340px 1fr;gap:18px;align-items:start}
 @media(max-width:1000px){.secgrid{grid-template-columns:1fr}.login{grid-template-columns:1fr}.login-l{display:none}}
 @media(max-width:860px){.frow,.fhead{grid-template-columns:80px 1fr 110px}.fcol-hide{display:none}.side{width:64px}.side .btag,.side .bname,.side .navtext,.side .userbox .utxt{display:none}.navit{justify-content:center;padding:12px 0}.content{padding:18px 14px 60px}}
@@ -1003,145 +998,6 @@ function Users({ users, saveUser, toast }) {
   );
 }
 
-/* ---------------- CHAOS MODE ---------------- */
-
-const chaosFields = (c) => ({ enabled: c.enabled, failurePercent: c.failurePercent, slowPercent: c.slowPercent, maxDelayMs: c.maxDelayMs });
-const secs = (ms) => (ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.round(ms)} ms`);
-const PROBE_COUNT = 20;
-// A probe that took longer than this was slowed by chaos mode; an undisturbed one answers well under it
-const SLOW_MS = 400;
-
-function ChaosSlider({ label, hint, value, min, max, step, show, onChange }) {
-  return (
-    <div style={{ marginBottom: 14 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-        <label className="lbl">{label}</label><b className="mono" style={{ color: "var(--navy)" }}>{show(value)}</b>
-      </div>
-      <input className="range" type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
-      <div style={{ fontSize: ".74rem", color: "var(--muted)" }}>{hint}</div>
-    </div>
-  );
-}
-
-function ChaosView({ chaos, reload, saveChaos }) {
-  // Edits not yet saved; null shows what is saved
-  const [edits, setEdits] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [probes, setProbes] = useState([]);
-  const [probing, setProbing] = useState(false);
-  useEffect(() => { reload(); }, []);
-
-  if (!chaos) {
-    return (
-      <Section title="Chaos mode">
-        <p style={{ marginBottom: 12 }}>We couldn't reach the fleet-ops service to read the chaos settings.</p>
-        <button className="btn btn-navy" onClick={reload}>Try again</button>
-      </Section>
-    );
-  }
-
-  const saved = chaosFields(chaos);
-  const form = edits ?? saved;
-  const dirty = Object.keys(saved).some((k) => form[k] !== saved[k]);
-  const edit = (k, val) => setEdits({ ...form, [k]: val });
-  const save = async (next) => {
-    setBusy(true);
-    if (await saveChaos(next)) setEdits(null);
-    setBusy(false);
-  };
-
-  const runProbes = async () => {
-    setProbing(true);
-    const results = Array.from({ length: PROBE_COUNT }, (_, i) => ({ i, state: "running" }));
-    setProbes(results);
-    await Promise.all(results.map(async (r) => {
-      const started = performance.now();
-      let next;
-      try {
-        await fleetOps.probe();
-        const ms = performance.now() - started;
-        next = { ...r, state: ms >= SLOW_MS ? "slow" : "ok", ms };
-      } catch (e) {
-        next = { ...r, state: isChaos(e) ? "chaos" : "error", ms: performance.now() - started, why: failureReason(e) };
-      }
-      setProbes((list) => list.map((x) => (x.i === r.i ? next : x)));
-    }));
-    setProbing(false);
-  };
-
-  const done = probes.filter((p) => p.state !== "running");
-  const failed = done.filter((p) => p.state === "chaos" || p.state === "error");
-  const slow = done.filter((p) => p.state === "slow");
-  const reasons = [...new Set(failed.map((p) => p.why))];
-  const DOT = { running: "#c9d3dc", ok: "var(--ok)", slow: "var(--warn)", chaos: "var(--red)", error: "#33424f" };
-
-  return (
-    <div>
-      <div className="card" style={{ borderLeft: `4px solid ${chaos.enabled ? "var(--red)" : "var(--ok)"}`, padding: "16px 18px", marginBottom: 16, display: "flex", flexWrap: "wrap", gap: 14, alignItems: "center", justifyContent: "space-between" }}>
-        <div>
-          <div className="eyebrow">Chaos mode</div>
-          <h2 style={{ fontSize: "1.3rem", margin: "4px 0" }}>{chaos.enabled ? "On — changes fail and slow down on purpose" : "Off — the portal runs normally"}</h2>
-          <div style={{ fontSize: ".8rem", color: "var(--muted)" }}>
-            {chaos.updatedBy ? `Last changed by ${chaos.updatedBy}${chaos.updatedAt ? ` · ${fmt(new Date(chaos.updatedAt))}` : ""}` : "Never turned on"}
-          </div>
-        </div>
-        <button className={`btn ${chaos.enabled ? "btn-navy" : "btn-red"}`} disabled={busy} onClick={() => save({ ...form, enabled: !chaos.enabled })}>
-          {busy ? "Saving…" : chaos.enabled ? "Turn chaos mode off" : dirty ? "Save and turn on" : "Turn chaos mode on"}
-        </button>
-      </div>
-
-      <div className="secgrid">
-        <Section title="Settings">
-          <ChaosSlider label="Failures" value={form.failurePercent} min={0} max={100} step={5} show={(n) => `${n}%`} onChange={(n) => edit("failurePercent", n)}
-            hint="Share of changes that fail: a timeout, a write conflict, storage unavailable, or a code bug." />
-          <ChaosSlider label="Slow changes" value={form.slowPercent} min={0} max={100} step={5} show={(n) => `${n}%`} onChange={(n) => edit("slowPercent", n)}
-            hint="Share of changes held up before they run." />
-          <ChaosSlider label="Longest delay" value={form.maxDelayMs} min={0} max={10000} step={250} show={secs} onChange={(n) => edit("maxDelayMs", n)}
-            hint="A slow change waits up to this long. Timeouts wait this long, at least half a second, then fail." />
-          {dirty && (
-            <div style={{ display: "flex", gap: 8 }}>
-              <button className="btn btn-red btn-sm" disabled={busy} onClick={() => save(form)}>{busy ? "Saving…" : "Save settings"}</button>
-              <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => setEdits(null)}>Discard</button>
-            </div>
-          )}
-          <p style={{ fontSize: ".76rem", color: "var(--muted)", marginTop: 12 }}>
-            Applies to every change the portal saves: visits, notes, service requests, vehicle status and users. Signing in and loading the fleet aren't affected. A change takes effect within a few seconds.
-          </p>
-        </Section>
-
-        <Section title="Try it" right={<button className="btn btn-navy btn-sm" disabled={probing} onClick={runProbes}>{probing ? "Running…" : `Run ${PROBE_COUNT} test operations`}</button>}>
-          <p style={{ fontSize: ".85rem" }}>Sends test operations through the same chaos checks a real change goes through, without saving anything. Each one shows up in the traces.</p>
-          {probes.length === 0 ? (
-            <p style={{ fontSize: ".8rem", color: "var(--muted)", marginTop: 10 }}>{chaos.enabled ? "Run a batch to see the current settings at work." : "Chaos mode is off, so every test operation should succeed quickly."}</p>
-          ) : (
-            <>
-              <div className="probe-dots">
-                {probes.map((p) => (
-                  <div key={p.i} className="probe-dot" style={{ background: DOT[p.state] }} title={p.state === "running" ? "Running" : `${p.state === "chaos" ? "Failed by chaos mode" : p.state === "error" ? "Failed" : p.state === "slow" ? "Slow" : "OK"} · ${secs(p.ms)}${p.why ? ` · ${p.why}` : ""}`}>
-                    {p.state === "running" ? "…" : p.state === "chaos" || p.state === "error" ? "✕" : p.ms >= 1000 ? `${(p.ms / 1000).toFixed(1)}` : "✓"}
-                  </div>
-                ))}
-              </div>
-              <div style={{ display: "flex", gap: 14, flexWrap: "wrap", fontSize: ".8rem", marginBottom: 8 }}>
-                <span><b style={{ color: "var(--ok)" }}>{done.length - failed.length}</b> succeeded</span>
-                <span><b style={{ color: "var(--red-dark)" }}>{failed.length}</b> failed</span>
-                <span><b style={{ color: "#9a6206" }}>{slow.length}</b> slow</span>
-                {done.length > 0 && <span>slowest <b className="mono">{secs(Math.max(...done.map((p) => p.ms)))}</b></span>}
-              </div>
-              {reasons.length > 0 && (
-                <div style={{ fontSize: ".78rem", color: "var(--muted)" }}>
-                  <div className="lbl" style={{ marginBottom: 4 }}>Why they failed</div>
-                  {reasons.map((r) => <div key={r} className="mono" style={{ padding: "3px 0" }}>{r}</div>)}
-                </div>
-              )}
-            </>
-          )}
-        </Section>
-      </div>
-    </div>
-  );
-}
-
 /* ---------------- APP SHELL ---------------- */
 
 const NAV = [
@@ -1151,7 +1007,6 @@ const NAV = [
   { id: "calendar", label: "Calendar", ic: "🗓" },
   { id: "invoices", label: "Invoices", ic: "🧾" },
   { id: "users", label: "Users", ic: "👤", admin: true },
-  { id: "chaos", label: "Chaos mode", ic: "⚡", admin: true },
 ];
 
 const ROLES = ["Admin", "Technician", "Customer (Mercy)"];
@@ -1167,7 +1022,6 @@ export function Portal({ account, onSignOut }) {
   const [sel, setSel] = useState(null);
   const [toasts, setToasts] = useState([]);
   const [locFilter, setLocFilter] = useState("all");
-  const [chaos, setChaos] = useState(null);
 
   /** Shows a message; `err` marks a failure, which stays up longer. */
   const toast = (msg, kind) => {
@@ -1176,16 +1030,6 @@ export function Portal({ account, onSignOut }) {
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === "err" ? 6000 : 3600);
   };
 
-  /** Reads the chaos settings; they change from any admin's portal, so they are read again every half minute. */
-  const loadChaos = async () => {
-    try { setChaos(await fleetOps.getChaos()); }
-    catch (e) { console.error("Could not read the chaos settings", e); }
-  };
-  useEffect(() => {
-    loadChaos();
-    const timer = setInterval(loadChaos, 30_000);
-    return () => clearInterval(timer);
-  }, []);
 
   /** Loads everything; `quiet` keeps the current screen up while it reloads after a change. */
   const load = async (quiet = false) => {
@@ -1195,7 +1039,7 @@ export function Portal({ account, onSignOut }) {
       let list = staff;
       // The first time someone signs in, add them to the Users list
       if (!list.some((u) => u.id === staffId(account.email))) {
-        const added = await fleetOps.ensureStaff({ name: account.name, email: account.email, role: "Admin", org: "Bob’s Auto", active: true });
+        const added = await saveStaff({ name: account.name, email: account.email, role: "Admin", org: "Bob’s Auto", active: true }, null);
         list = [...list, added];
       }
       setUsersState(list);
@@ -1217,7 +1061,7 @@ export function Portal({ account, onSignOut }) {
   const isCustomer = me.role === "Customer (Mercy)";
 
   /**
-   * Saves a change through fleet-ops, then reloads so every screen shows what was saved.
+   * Saves a change, then reloads so every screen shows what was saved.
    * Resolves to whether it saved, so a dialog can stay open when it didn't.
    */
   const change = async (work, done, failed) => {
@@ -1236,7 +1080,7 @@ export function Portal({ account, onSignOut }) {
   /** Saves one staff member; `previousId` is their row before an email change, or null for someone new. */
   const saveUser = async (user, previousId, done) => {
     try {
-      const saved = await fleetOps.saveStaff(user, previousId);
+      const saved = await saveStaff(user, previousId);
       setUsersState((list) => [...list.filter((u) => u.id !== previousId && u.id !== saved.id), saved].sort((a, b) => a.name.localeCompare(b.name)));
       toast(done);
       return true;
@@ -1247,29 +1091,16 @@ export function Portal({ account, onSignOut }) {
     }
   };
 
-  const saveChaos = async (next) => {
-    try {
-      const saved = await fleetOps.setChaos(next, me.name);
-      setChaos(saved);
-      toast(saved.enabled ? `Chaos mode on — ${saved.failurePercent}% of changes fail, ${saved.slowPercent}% run slow` : "Chaos mode off — changes save normally");
-      return true;
-    } catch (e) {
-      console.error("Could not save the chaos settings", e);
-      toast("The chaos settings didn't save. Try again.", "err");
-      return false;
-    }
-  };
-
   const unitOf = (id) => vehicles.find((x) => x.id === id);
   const openVehicle = (v) => { setSel(v.id); setView("vehicle"); };
-  const requestService = (id, reason) => change(() => fleetOps.requestService(id, reason, me.name),
+  const requestService = (id, reason) => change(() => saveRequest(id, reason, me.name),
     `Service request logged for ${unitOf(id).unit} — added to the make-up window`, "The service request didn't save.");
-  const addNote = (id, text) => change(() => fleetOps.addNote(id, text, me.name), "Note added", "The note didn't save.");
-  const logService = (v, visit) => change(() => fleetOps.logService({ ...visit, vehicleId: v.id, technician: me.name, openRequestIds: v.openRequests.map((q) => q.id) }),
+  const addNote = (id, text) => change(() => saveNote(id, text, me.name), "Note added", "The note didn't save.");
+  const logService = (v, visit) => change(() => saveService(v, REF, { ...visit, technician: me.name }),
     `Visit logged for ${v.unit} and invoiced`, "The visit didn't save.");
-  const setOutOfService = (id, out, reason) => change(() => fleetOps.updateVehicle(id, { outOfService: out, outOfServiceReason: reason }),
+  const setOutOfService = (id, out, reason) => change(() => updateVehicle(id, { outOfService: out, outOfServiceReason: reason }),
     out ? `${unitOf(id).unit} marked out of service — call ${RFP.fleetMgr.name} now` : `${unitOf(id).unit} is back in service`, "That status change didn't save.");
-  const updateContact = (id, driver, slack) => change(() => fleetOps.updateVehicle(id, { driver, slack, driverContactIssue: false }),
+  const updateContact = (id, driver, slack) => change(() => updateVehicle(id, { driver, slack, driverContactIssue: false }),
     `Driver contact updated for ${unitOf(id).unit}`, "The contact didn't save.");
 
   if (state !== "ready" || !ready) {
@@ -1310,7 +1141,6 @@ export function Portal({ account, onSignOut }) {
   const nav = NAV.filter((n) => !n.admin || me.role === "Admin");
   // A view the role can't open, such as Users after switching "view as", falls back to the dashboard
   const viewName = view === "vehicle" || nav.some((n) => n.id === view) ? view : "dash";
-  const isAdmin = me.role === "Admin";
   const run = todaysRun();
 
   return (
@@ -1348,9 +1178,6 @@ export function Portal({ account, onSignOut }) {
               <b style={{ color: "var(--navy)", fontFamily: "var(--display)" }}>{RFP.customer}</b> · {vehicles.length} units · {LOCATIONS.length} stations · cycle day {REF.cycleDay} of {REF.cycleDays}
             </div>
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-              {chaos?.enabled && (isAdmin
-                ? <button className="pill chaos-on" title="Open the chaos settings" onClick={() => setView("chaos")}>⚡ Chaos mode on</button>
-                : <span className="pill chaos-on" style={{ cursor: "default" }} title="Some changes fail or run slowly on purpose">⚡ Chaos mode on</span>)}
               <span className={`pill ${run.cls}`}><span className="dot" />{run.text}</span>
               {/* The Kinotic assistant, acting as the signed-in user; its drawer opens on the right */}
               <kinotic-use></kinotic-use>
@@ -1365,7 +1192,6 @@ export function Portal({ account, onSignOut }) {
             {viewName === "calendar" && <CalendarView vehicles={vehicles} />}
             {viewName === "invoices" && <Invoices vehicles={vehicles} toast={toast} />}
             {viewName === "users" && <Users users={users} saveUser={saveUser} toast={toast} />}
-            {viewName === "chaos" && <ChaosView chaos={chaos} reload={loadChaos} saveChaos={saveChaos} />}
           </div>
           <div style={{ marginTop: "auto", padding: "14px 26px", borderTop: "1px solid var(--line)", fontSize: ".72rem", color: "var(--muted)", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 6 }}>
             <span>{RFP.provider.name} · Mobile Fleet Division · {RFP.provider.address}</span>

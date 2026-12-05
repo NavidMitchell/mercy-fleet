@@ -26,16 +26,6 @@
         "typescript",
       ],
     },
-    "packages/microservices/fleet-ops": {
-      "name": "@mercy-fleet/fleet-ops",
-      "version": "0.1.0",
-      "dependencies": {
-        "@kinotic-ai/app-api": "catalog:",
-        "@kinotic-ai/core": "catalog:",
-        "@mercy-fleet/domain": "workspace:*",
-        "@opentelemetry/api": "^1.9.1",
-      },
-    },
     "packages/ui/web": {
       "name": "web",
       "version": "0.1.0",
@@ -225,8 +215,6 @@
     "@kwsites/promise-deferred": ["@kwsites/promise-deferred@1.1.1", "", {}, "sha512-GaHYm+c0O9MjZRu0ongGBRbinu8gVAMd2UZjji6jVmqKtZluZnptXGWhz1E8j8D2HJ3f/yMxKAUC0b+57wncIw=="],
 
     "@mercy-fleet/domain": ["@mercy-fleet/domain@workspace:packages/domain"],
-
-    "@mercy-fleet/fleet-ops": ["@mercy-fleet/fleet-ops@workspace:packages/microservices/fleet-ops"],
 
     "@napi-rs/wasm-runtime": ["@napi-rs/wasm-runtime@1.2.7", "", { "dependencies": { "@tybys/wasm-util": "^0.10.3" }, "peerDependencies": { "@emnapi/core": "^1.7.1 || 2.0.0-beta.2 || 2.0.0-beta.3", "@emnapi/runtime": "^1.7.1 || 2.0.0-beta.2 || 2.0.0-beta.3" } }, "sha512-zJccwplOAbgfZju95IUHazLnx9RAPtPN2YGJXI6UbrgeaR9QfPjGrQL6ERkSAtnVCA4Q+83ApGyaX5zdpCaKkQ=="],
 

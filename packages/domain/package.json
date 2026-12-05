@@ -6,8 +6,7 @@
         "dist",
         "index.ts",
         "model",
-        "repositories",
-        "services"
+        "repositories"
     ],
     "scripts": {
         "type-check": "tsc --noEmit"
